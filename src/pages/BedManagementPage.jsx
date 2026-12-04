@@ -1,16 +1,16 @@
 import React, { useState, useEffect } from 'react';
-import { 
-  Bed, 
-  UserPlus, 
-  ArrowRightLeft, 
-  Sparkles, 
-  History, 
-  Building2, 
-  Filter, 
-  Activity, 
-  CheckCircle2, 
-  AlertCircle, 
-  Clock, 
+import {
+  Bed,
+  UserPlus,
+  ArrowRightLeft,
+  Sparkles,
+  History,
+  Building2,
+  Filter,
+  Activity,
+  CheckCircle2,
+  AlertCircle,
+  Clock,
   Wrench,
   Search,
   RefreshCw,
@@ -19,18 +19,24 @@ import {
   ShieldCheck
 } from 'lucide-react';
 import styles from './BedManagementPage.module.css';
-import { 
-  getLiveBedMatrix, 
-  allocateBed, 
-  transferBed, 
-  releaseBed, 
-  updateBedStatus, 
-  getBedHistory, 
-  getBranches, 
-  getPatients 
+import { showToast } from '../components/ToastPopup';
+import { hasAnyPermission } from '../utils/permissionUtils';
+import {
+  getLiveBedMatrix,
+  allocateBed,
+  transferBed,
+  releaseBed,
+  updateBedStatus,
+  getBedHistory,
+  getBranches,
+  getPatients
 } from '../api/facilityApi';
 
 const BedManagementPage = ({ initialOperation, isEmbedded = false }) => {
+  const canAdmitBed = hasAnyPermission('BED_ALLOCATE', 'BED_CREATE', 'BED_WRITE', 'BED_MANAGE', 'FACILITY_MANAGE');
+  const canTransferOrDischarge = hasAnyPermission('BED_TRANSFER', 'BED_UPDATE', 'BED_MANAGE', 'FACILITY_MANAGE');
+  const canSanitizeBed = hasAnyPermission('BED_CLEAN', 'BED_CLEAN_REQUEST', 'HOUSEKEEPING_UPDATE', 'BED_UPDATE', 'BED_MANAGE', 'FACILITY_MANAGE');
+
   // Navigation / Operation State
   const [activeTab, setActiveTab] = useState(initialOperation || 'matrix');
 
@@ -43,7 +49,9 @@ const BedManagementPage = ({ initialOperation, isEmbedded = false }) => {
   const [selectedStatusFilter, setSelectedStatusFilter] = useState('ALL');
   const [searchTerm, setSearchTerm] = useState('');
   const [loading, setLoading] = useState(false);
-  const [message, setMessage] = useState(null);
+  const setMessage = (msg) => {
+    if (msg?.text) showToast(msg.text, msg.type === 'error' ? 'error' : 'success');
+  };
 
   // Modal States
   const [admitModal, setAdmitModal] = useState({ open: false, bed: null });
@@ -130,11 +138,11 @@ const BedManagementPage = ({ initialOperation, isEmbedded = false }) => {
 
   const handleOpenAdmit = (bed) => {
     setAdmitModal({ open: true, bed });
-    setAdmitForm({ 
-      patientId: '', 
-      patientName: '', 
-      admittedBy: localStorage.getItem('username') || 'Admissions Desk', 
-      notes: '' 
+    setAdmitForm({
+      patientId: '',
+      patientName: '',
+      admittedBy: localStorage.getItem('username') || 'Admissions Desk',
+      notes: ''
     });
   };
 
@@ -170,10 +178,10 @@ const BedManagementPage = ({ initialOperation, isEmbedded = false }) => {
 
   const handleOpenTransfer = (bed) => {
     setTransferModal({ open: true, fromBed: bed });
-    setTransferForm({ 
-      toBedId: '', 
-      reason: '', 
-      performedBy: localStorage.getItem('username') || 'Duty Nurse' 
+    setTransferForm({
+      toBedId: '',
+      reason: '',
+      performedBy: localStorage.getItem('username') || 'Duty Nurse'
     });
   };
 
@@ -202,9 +210,9 @@ const BedManagementPage = ({ initialOperation, isEmbedded = false }) => {
 
   const handleOpenDischarge = (bed) => {
     setDischargeModal({ open: true, bed });
-    setDischargeForm({ 
-      releasedBy: localStorage.getItem('username') || 'Attending Physician', 
-      notes: '' 
+    setDischargeForm({
+      releasedBy: localStorage.getItem('username') || 'Attending Physician',
+      notes: ''
     });
   };
 
@@ -295,31 +303,31 @@ const BedManagementPage = ({ initialOperation, isEmbedded = false }) => {
 
         {/* Tab Controls */}
         <div className={styles.tabNav}>
-          <button 
+          <button
             className={activeTab === 'matrix' ? styles.activeTab + ' ' + styles.tabBtn : styles.tabBtn}
             onClick={() => setActiveTab('matrix')}
           >
             <Activity size={16} /> Live Bed Matrix
           </button>
-          <button 
+          <button
             className={activeTab === 'admit' ? styles.activeTab + ' ' + styles.tabBtn : styles.tabBtn}
             onClick={() => setActiveTab('admit')}
           >
             <UserPlus size={16} /> Admit Patient
           </button>
-          <button 
+          <button
             className={activeTab === 'transfer' ? styles.activeTab + ' ' + styles.tabBtn : styles.tabBtn}
             onClick={() => setActiveTab('transfer')}
           >
             <ArrowRightLeft size={16} /> Bed Transfers
           </button>
-          <button 
+          <button
             className={activeTab === 'housekeeping' ? styles.activeTab + ' ' + styles.tabBtn : styles.tabBtn}
             onClick={() => setActiveTab('housekeeping')}
           >
             <Sparkles size={16} /> Housekeeping
           </button>
-          <button 
+          <button
             className={activeTab === 'history' ? styles.activeTab + ' ' + styles.tabBtn : styles.tabBtn}
             onClick={() => setActiveTab('history')}
           >
@@ -327,13 +335,6 @@ const BedManagementPage = ({ initialOperation, isEmbedded = false }) => {
           </button>
         </div>
       </div>
-
-      {message && (
-        <div className={styles.filterBar} style={{ borderColor: message.type === 'error' ? '#fca5a5' : '#86efac', background: message.type === 'error' ? '#fef2f2' : '#f0fdf4', marginBottom: '16px' }}>
-          <span style={{ fontWeight: 600, color: message.type === 'error' ? '#b91c1c' : '#15803d' }}>{message.text}</span>
-          <button onClick={() => setMessage(null)} style={{ border: 'none', background: 'transparent', cursor: 'pointer', fontWeight: 700 }}>✕</button>
-        </div>
-      )}
 
       {/* KPI Stats Bar */}
       <div className={styles.kpiGrid}>
@@ -383,7 +384,7 @@ const BedManagementPage = ({ initialOperation, isEmbedded = false }) => {
         <div className={styles.filterGroup}>
           <Building2 size={16} color="#64748b" />
           <label>Campus Branch:</label>
-          <select 
+          <select
             className={styles.selectInput}
             value={selectedBranchId}
             onChange={(e) => setSelectedBranchId(e.target.value)}
@@ -401,7 +402,7 @@ const BedManagementPage = ({ initialOperation, isEmbedded = false }) => {
             <div className={styles.filterGroup}>
               <Filter size={16} color="#64748b" />
               <label>Ward:</label>
-              <select 
+              <select
                 className={styles.selectInput}
                 value={selectedWardFilter}
                 onChange={(e) => setSelectedWardFilter(e.target.value)}
@@ -413,7 +414,7 @@ const BedManagementPage = ({ initialOperation, isEmbedded = false }) => {
 
             <div className={styles.filterGroup}>
               <label>Status:</label>
-              <select 
+              <select
                 className={styles.selectInput}
                 value={selectedStatusFilter}
                 onChange={(e) => setSelectedStatusFilter(e.target.value)}
@@ -428,8 +429,8 @@ const BedManagementPage = ({ initialOperation, isEmbedded = false }) => {
 
             <div className={styles.filterGroup} style={{ flex: 1, minWidth: '220px' }}>
               <Search size={16} color="#64748b" />
-              <input 
-                type="text" 
+              <input
+                type="text"
                 className={styles.searchInput}
                 placeholder="Search bed, room, or patient..."
                 value={searchTerm}
@@ -437,8 +438,8 @@ const BedManagementPage = ({ initialOperation, isEmbedded = false }) => {
               />
             </div>
 
-            <button 
-              className={styles.btnAction} 
+            <button
+              className={styles.btnAction}
               style={{ background: '#f1f5f9', color: '#334155' }}
               onClick={() => loadMatrix(selectedBranchId)}
               title="Refresh Live Status"
@@ -486,8 +487,8 @@ const BedManagementPage = ({ initialOperation, isEmbedded = false }) => {
                     const isMaintenance = bed.statusCode === 'MAINTENANCE';
 
                     return (
-                      <div 
-                        key={bed.id} 
+                      <div
+                        key={bed.id}
                         className={styles.bedCard}
                         style={{ borderTop: `4px solid ${bed.colorCode || '#94a3b8'}` }}
                       >
@@ -496,11 +497,11 @@ const BedManagementPage = ({ initialOperation, isEmbedded = false }) => {
                             <span className={styles.bedNum}>{bed.bedNumber}</span>
                             <span className={styles.roomNum}>Room {bed.roomNumber}</span>
                           </div>
-                          <span 
+                          <span
                             className={styles.statusBadge}
-                            style={{ 
-                              background: (bed.colorCode || '#94a3b8') + '22', 
-                              color: bed.colorCode || '#334155' 
+                            style={{
+                              background: (bed.colorCode || '#94a3b8') + '22',
+                              color: bed.colorCode || '#334155'
                             }}
                           >
                             {bed.statusName || bed.statusCode}
@@ -539,8 +540,8 @@ const BedManagementPage = ({ initialOperation, isEmbedded = false }) => {
 
                         {/* Quick Action Footer */}
                         <div className={styles.bedCardActions}>
-                          {isAvailable && (
-                            <button 
+                          {isAvailable && canAdmitBed && (
+                            <button
                               className={styles.btnAction + ' ' + styles.btnAdmit}
                               onClick={() => handleOpenAdmit(bed)}
                             >
@@ -548,16 +549,16 @@ const BedManagementPage = ({ initialOperation, isEmbedded = false }) => {
                             </button>
                           )}
 
-                          {isOccupied && (
+                          {isOccupied && canTransferOrDischarge && (
                             <>
-                              <button 
+                              <button
                                 className={styles.btnAction + ' ' + styles.btnTransfer}
                                 onClick={() => handleOpenTransfer(bed)}
                                 title="Transfer Patient to Another Bed"
                               >
                                 <ArrowRightLeft size={13} /> Transfer
                               </button>
-                              <button 
+                              <button
                                 className={styles.btnAction + ' ' + styles.btnDischarge}
                                 onClick={() => handleOpenDischarge(bed)}
                                 title="Discharge Patient and Sanitize Bed"
@@ -567,8 +568,8 @@ const BedManagementPage = ({ initialOperation, isEmbedded = false }) => {
                             </>
                           )}
 
-                          {isCleaning && (
-                            <button 
+                          {isCleaning && canSanitizeBed && (
+                            <button
                               className={styles.btnAction + ' ' + styles.btnClean}
                               onClick={() => handleMarkCleaned(bed.id)}
                             >
@@ -576,8 +577,8 @@ const BedManagementPage = ({ initialOperation, isEmbedded = false }) => {
                             </button>
                           )}
 
-                          {isMaintenance && (
-                            <button 
+                          {isMaintenance && canSanitizeBed && (
+                            <button
                               className={styles.btnAction + ' ' + styles.btnClean}
                               onClick={() => handleMarkCleaned(bed.id)}
                             >
@@ -585,7 +586,7 @@ const BedManagementPage = ({ initialOperation, isEmbedded = false }) => {
                             </button>
                           )}
 
-                          <button 
+                          <button
                             className={styles.btnHistoryIcon}
                             onClick={() => handleOpenHistory(bed)}
                             title="Bed Stay Timeline & Audit Log"
@@ -615,7 +616,7 @@ const BedManagementPage = ({ initialOperation, isEmbedded = false }) => {
           <form onSubmit={handleConfirmAdmit}>
             <div className={styles.formGroup} style={{ marginBottom: '16px' }}>
               <label style={{ fontWeight: 600, display: 'block', marginBottom: '6px' }}>Select Target Available Bed *</label>
-              <select 
+              <select
                 className={styles.formSelect}
                 value={admitModal.bed?.id || ''}
                 onChange={(e) => {
@@ -635,7 +636,7 @@ const BedManagementPage = ({ initialOperation, isEmbedded = false }) => {
 
             <div className={styles.formGroup} style={{ marginBottom: '16px' }}>
               <label style={{ fontWeight: 600, display: 'block', marginBottom: '6px' }}>Select Registered Patient *</label>
-              <select 
+              <select
                 className={styles.formSelect}
                 value={admitForm.patientId}
                 onChange={(e) => setAdmitForm({ ...admitForm, patientId: e.target.value })}
@@ -658,8 +659,8 @@ const BedManagementPage = ({ initialOperation, isEmbedded = false }) => {
 
             <div className={styles.formGroup} style={{ marginBottom: '16px' }}>
               <label style={{ fontWeight: 600, display: 'block', marginBottom: '6px' }}>Admitting Doctor / Medical Staff</label>
-              <input 
-                type="text" 
+              <input
+                type="text"
                 className={styles.formInput}
                 value={admitForm.admittedBy}
                 onChange={(e) => setAdmitForm({ ...admitForm, admittedBy: e.target.value })}
@@ -669,7 +670,7 @@ const BedManagementPage = ({ initialOperation, isEmbedded = false }) => {
 
             <div className={styles.formGroup} style={{ marginBottom: '20px' }}>
               <label style={{ fontWeight: 600, display: 'block', marginBottom: '6px' }}>Admission Diagnosis & Notes</label>
-              <textarea 
+              <textarea
                 className={styles.formTextarea}
                 rows={3}
                 value={admitForm.notes}
@@ -722,13 +723,15 @@ const BedManagementPage = ({ initialOperation, isEmbedded = false }) => {
                     <td>{b.allocatedAt ? new Date(b.allocatedAt).toLocaleString() : 'Active'}</td>
                     <td>{b.bedTypeName}</td>
                     <td>
-                      <button 
-                        className={styles.btnAction + ' ' + styles.btnTransfer} 
-                        style={{ display: 'inline-flex', width: 'auto', padding: '6px 14px' }}
-                        onClick={() => handleOpenTransfer(b)}
-                      >
-                        <ArrowRightLeft size={13} /> Transfer Bed
-                      </button>
+                      {canTransferOrDischarge && (
+                        <button
+                          className={styles.btnAction + ' ' + styles.btnTransfer}
+                          style={{ display: 'inline-flex', width: 'auto', padding: '6px 14px' }}
+                          onClick={() => handleOpenTransfer(b)}
+                        >
+                          <ArrowRightLeft size={13} /> Transfer Bed
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))
@@ -796,7 +799,7 @@ const BedManagementPage = ({ initialOperation, isEmbedded = false }) => {
           <p style={{ color: '#64748b', fontSize: '0.9rem', marginBottom: '20px' }}>Select any bed to view its chronological admission, transfer, and discharge timeline.</p>
           <div className={styles.filterGroup} style={{ marginBottom: '24px', maxWidth: '400px' }}>
             <label style={{ fontWeight: 600 }}>Select Bed:</label>
-            <select 
+            <select
               className={styles.selectInput}
               onChange={(e) => {
                 const b = allBeds.find(x => String(x.id) === e.target.value);
@@ -828,7 +831,7 @@ const BedManagementPage = ({ initialOperation, isEmbedded = false }) => {
 
                 <div className={styles.formGroup}>
                   <label>Select Registered Patient *</label>
-                  <select 
+                  <select
                     className={styles.formSelect}
                     value={admitForm.patientId}
                     onChange={(e) => setAdmitForm({ ...admitForm, patientId: e.target.value })}
@@ -851,8 +854,8 @@ const BedManagementPage = ({ initialOperation, isEmbedded = false }) => {
 
                 <div className={styles.formGroup}>
                   <label>Admitting Doctor / Staff Name</label>
-                  <input 
-                    type="text" 
+                  <input
+                    type="text"
                     className={styles.formInput}
                     value={admitForm.admittedBy}
                     onChange={(e) => setAdmitForm({ ...admitForm, admittedBy: e.target.value })}
@@ -861,7 +864,7 @@ const BedManagementPage = ({ initialOperation, isEmbedded = false }) => {
 
                 <div className={styles.formGroup}>
                   <label>Admission Notes / Clinical Reason</label>
-                  <textarea 
+                  <textarea
                     className={styles.formTextarea}
                     rows={3}
                     value={admitForm.notes}
@@ -895,7 +898,7 @@ const BedManagementPage = ({ initialOperation, isEmbedded = false }) => {
 
                 <div className={styles.formGroup}>
                   <label>Select Destination Bed (Available Only) *</label>
-                  <select 
+                  <select
                     className={styles.formSelect}
                     value={transferForm.toBedId}
                     onChange={(e) => setTransferForm({ ...transferForm, toBedId: e.target.value })}
@@ -912,7 +915,7 @@ const BedManagementPage = ({ initialOperation, isEmbedded = false }) => {
 
                 <div className={styles.formGroup}>
                   <label>Reason for Transfer *</label>
-                  <textarea 
+                  <textarea
                     className={styles.formTextarea}
                     rows={2}
                     value={transferForm.reason}
@@ -947,8 +950,8 @@ const BedManagementPage = ({ initialOperation, isEmbedded = false }) => {
 
                 <div className={styles.formGroup}>
                   <label>Authorized Medical Officer</label>
-                  <input 
-                    type="text" 
+                  <input
+                    type="text"
                     className={styles.formInput}
                     value={dischargeForm.releasedBy}
                     onChange={(e) => setDischargeForm({ ...dischargeForm, releasedBy: e.target.value })}
@@ -957,7 +960,7 @@ const BedManagementPage = ({ initialOperation, isEmbedded = false }) => {
 
                 <div className={styles.formGroup}>
                   <label>Discharge Summary Notes</label>
-                  <textarea 
+                  <textarea
                     className={styles.formTextarea}
                     rows={3}
                     value={dischargeForm.notes}

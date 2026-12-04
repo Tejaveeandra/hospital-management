@@ -1,25 +1,27 @@
 import { logoutUser } from '../../api/api';
 import React from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
-import { 
+import {
   hasPermission,
+  hasAnyPermission,
   canRead,
-  isSuperAdminUser
+  isSuperAdminUser,
 } from '../../utils/permissionUtils';
-import { 
-  LayoutDashboard, 
-  Users, 
+import {
+  LayoutDashboard,
+  Users,
   UserCheck,
-  Stethoscope, 
-  Calendar, 
-  Pill, 
+  Stethoscope,
+  Calendar,
+  Pill,
   Store,
-  Receipt, 
-  Building, 
+  Receipt,
+  Building,
   UserCog,
   Clock,
   Activity,
   ShieldAlert,
+  ShieldCheck,
   LogOut,
   ShieldPlus,
   FileText,
@@ -27,32 +29,225 @@ import {
   ClipboardList,
   Bed,
   Building2,
-  Syringe, 
-  Briefcase, 
-  KeyRound
+  Syringe,
+  Briefcase,
+  KeyRound,
+  Radio,
+  HeartPulse,
 } from 'lucide-react';
 import styles from './Sidebar.module.css';
+
+/**
+ * Single permission-driven Sidebar config.
+ * Every staff role (and any Add-On Pack / custom role) renders from this single source of truth.
+ */
+const buildMenuSections = ({ role, isSuperAdmin }) => {
+  const isDoctor = role === 'DOCTOR';
+  const isPatient = role === 'PATIENT';
+  const isReceptionist = role === 'RECEPTIONIST';
+
+  if (isPatient) {
+    return [
+      {
+        title: 'PATIENT PORTAL',
+        items: [
+          { to: '/patient/dashboard', label: 'Health Overview', icon: LayoutDashboard },
+          { to: '/patient/book-appointment', label: 'Book Consultation', icon: CalendarPlus },
+          { to: '/patient/my-prescriptions', label: 'My Prescriptions', icon: Pill },
+          { to: '/patient/my-bills', label: 'My Hospital Bills', icon: Receipt },
+        ],
+      },
+    ];
+  }
+
+  const allow = (check) => isSuperAdmin || check();
+
+  const sections = [];
+
+  if (isDoctor) {
+    sections.push({
+      title: 'DOCTOR WORKSPACE',
+      items: [
+        { to: '/doctor/dashboard', label: 'Doctor Dashboard', icon: LayoutDashboard },
+        { to: '/doctor/appointments', label: 'My Consultation Queue', icon: Calendar },
+        ...(allow(() => hasAnyPermission('PRESCRIPTION_CREATE', 'PRESCRIPTION_READ'))
+          ? [{
+            to: '/doctor/prescriptions',
+            label: hasPermission('PRESCRIPTION_CREATE') ? 'Write Prescriptions' : 'Prescriptions (View Only)',
+            icon: FileText,
+          }]
+          : []),
+        { to: '/doctor/leaves', label: 'My Leave Applications', icon: Clock },
+        { to: '/doctor/payslips', label: 'My Payslips', icon: Receipt },
+        { to: '/doctor/clinical-records', label: 'Vitals & Discharge', icon: ClipboardList },
+      ],
+    });
+  }
+
+  if (isReceptionist) {
+    sections.push({
+      title: 'RECEPTION DESK',
+      items: [
+        { to: '/receptionist/dashboard', label: 'Desk Overview', icon: LayoutDashboard },
+        { to: '/receptionist/patient-registration', label: 'Patient Onboarding', icon: ClipboardList },
+        { to: '/receptionist/beds', label: 'Live Bed Matrix', icon: Bed },
+        { to: '/receptionist/walk-in-appointments', label: 'Walk-in Appointments', icon: CalendarPlus },
+        { to: '/receptionist/doctor-availability', label: 'Doctor Availability', icon: Clock },
+      ],
+    });
+  }
+
+  sections.push(
+    {
+      title: 'OPERATIONS',
+      items: [
+        ...(!isDoctor && !isReceptionist
+          ? [{ to: '/admin/dashboard', label: 'Main Dashboard', icon: LayoutDashboard }]
+          : []),
+        ...(allow(() => canRead('PATIENT')) && !isReceptionist
+          ? [
+            { to: '/admin/patients', label: 'Patient Records', icon: UserCheck },
+            { to: '/admin/patient-search', label: 'Advanced Patient Search', icon: FileText },
+          ]
+          : []),
+        ...(allow(() => canRead('DOCTOR')) && !isDoctor
+          ? [{ to: '/admin/doctors', label: 'Doctor Roster', icon: Stethoscope }]
+          : []),
+        ...(allow(() => hasAnyPermission('DOCTOR_LEAVE_MANAGE', 'HR_MANAGE'))
+          ? [{ to: '/admin/leaves', label: 'Doctor Leave Approvals', icon: Clock }]
+          : []),
+        ...(allow(() => canRead('APPOINTMENT')) && !isDoctor && !isReceptionist
+          ? [{ to: '/admin/appointments', label: 'Master Appointments', icon: Calendar }]
+          : []),
+      ],
+    },
+    {
+      title: 'CLINICAL & DIAGNOSTICS',
+      items: [
+        ...(allow(() => hasAnyPermission(
+          'EMR_READ', 'EMR_WRITE', 'VITALS_MANAGE', 'DISCHARGE_MANAGE',
+          'NURSING_EMAR', 'ER_READ', 'ER_TRIAGE', 'DIET_READ',
+          'DIET_MANAGE', 'BIRTH_REGISTRY_MANAGE', 'DEATH_MORTUARY_MANAGE'
+        )) && !isDoctor
+          ? [{ to: '/admin/clinical-records', label: 'Clinical EMR, Vitals & Discharge', icon: HeartPulse }]
+          : []),
+        ...(allow(() => canRead('PRESCRIPTION')) && !isDoctor
+          ? [{ to: '/admin/prescriptions', label: 'Prescriptions & Drug Safety', icon: Pill }]
+          : []),
+        ...(allow(() => canRead('PHARMACY') || hasPermission('MEDICINE_DISPENSE'))
+          ? [{ to: '/admin/medicine-store', label: 'Pharmacy Store & Supply', icon: Store }]
+          : []),
+        ...(allow(() => canRead('DIAGNOSTICS') || canRead('RADIOLOGY') || canRead('BLOOD_BANK')) && !isDoctor
+          ? [{ to: '/admin/diagnostics', label: 'Diagnostics, PACS & Blood Bank', icon: Activity }]
+          : []),
+        ...(allow(() => canRead('SURGERY') || hasAnyPermission('SURGERY_CREATE', 'SURGERY_UPDATE', 'SURGERY_MANAGE'))
+          ? [{ to: '/admin/surgeries', label: 'Surgery & OT Management', icon: Syringe }]
+          : []),
+      ],
+    },
+    {
+      title: 'FINANCE & INSURANCE RCM',
+      items: [
+        ...(allow(() => canRead('CHARGES') || canRead('BILLING') || hasPermission('PAYMENT_MANAGE'))
+          ? [{ to: '/admin/hospital-charges', label: 'Hospital Charges & Invoices', icon: Receipt }]
+          : []),
+        ...(allow(() => canRead('BILLING') || hasPermission('PAYMENT_MANAGE'))
+          ? [{ to: '/admin/billing-ops', label: 'Clearance, Deposits & Refunds', icon: ClipboardList }]
+          : []),
+        ...(allow(() => canRead('INSURANCE') || hasPermission('TARIFF_MANAGE'))
+          ? [{ to: '/admin/insurance-claims', label: 'Insurance / TPA & AR Aging', icon: ShieldCheck }]
+          : []),
+      ],
+    },
+    {
+      title: 'INPATIENT & FACILITIES',
+      items: [
+        ...(allow(() => canRead('BED') || hasAnyPermission('BED_ALLOCATE', 'BED_TRANSFER', 'BED_CLEAN', 'HOUSEKEEPING_READ')) && !isReceptionist && !isDoctor
+          ? [{ to: '/admin/beds', label: 'Beds & Housekeeping', icon: Bed }]
+          : []),
+        ...(allow(() => hasAnyPermission('DEPARTMENT_UPDATE', 'DEPARTMENT_MANAGE', 'DEPARTMENT_CREATE', 'BRANCH_CREATE', 'BRANCH_MANAGE') || (canRead('DEPARTMENT') && !isDoctor))
+          ? [{ to: '/admin/departments', label: 'Departments & Branches', icon: Building }]
+          : []),
+        ...(allow(() => hasAnyPermission('FACILITY_MANAGE', 'CSSD_READ', 'CSSD_MANAGE', 'BIOMEDICAL_READ', 'BIOMEDICAL_MANAGE'))
+          ? [{ to: '/admin/facilities', label: 'Facilities, CSSD & Biomed', icon: Building2 }]
+          : []),
+      ],
+    },
+    {
+      title: 'HR & PAYROLL',
+      items: [
+        ...(allow(() => canRead('HR'))
+          ? [{ to: '/admin/hr', label: 'HR Overview Hub', icon: Briefcase }]
+          : []),
+        ...(allow(() => canRead('STAFF') || hasPermission('HR_MANAGE'))
+          ? [{ to: '/admin/staff', label: 'HR Staff Directory', icon: UserCog }]
+          : []),
+        ...(allow(() => canRead('RECRUITMENT') || hasPermission('HR_MANAGE'))
+          ? [{ to: '/admin/recruitment', label: 'Recruitment & Candidates', icon: Users }]
+          : []),
+        ...(allow(() => hasAnyPermission('HR_MANAGE', 'STAFF_UPDATE'))
+          ? [{ to: '/admin/employment-types', label: 'Employment Types', icon: Briefcase }]
+          : []),
+        ...(allow(() => hasAnyPermission('SHIFT_VIEW', 'SHIFT_MANAGE', 'HR_MANAGE'))
+          ? [{ to: '/admin/shifts', label: 'Shift Schedules', icon: Clock }]
+          : []),
+        ...(allow(() => hasAnyPermission('ATTENDANCE_MANAGE', 'HR_READ', 'HR_MANAGE'))
+          ? [{ to: '/admin/attendance', label: 'Attendance Pulse', icon: Activity }]
+          : []),
+        ...(allow(() => canRead('PAYROLL') || hasPermission('HR_MANAGE')) && !isDoctor
+          ? [{ to: '/admin/payroll', label: 'Payroll & Extra Duty', icon: Receipt }]
+          : []),
+      ],
+    },
+    {
+      title: 'INTEROP & LIVE OPS',
+      items: [
+        ...(allow(() => hasAnyPermission('LIVE_OPS_VIEW', 'LIVE_OPS_PUBLISH', 'FHIR_READ', 'ABDM_MANAGE', 'HL7_LIS_MANAGE', 'BARCODE_PRINT'))
+          ? [{ to: '/admin/interop-live', label: 'Live Ops & Interop (FHIR)', icon: Radio }]
+          : []),
+      ],
+    },
+    {
+      title: 'SECURITY & ACCESS',
+      items: [
+        ...(allow(() => canRead('USER') || hasAnyPermission('USER_MANAGE', 'ROLE_MANAGE'))
+          ? [{ to: '/admin/users', label: 'User & Role Management', icon: Users }]
+          : []),
+        ...(allow(() => hasAnyPermission('ROLE_MANAGE', 'ROLES_VIEW'))
+          ? [{ to: '/admin/roles', label: 'System Roles & Permissions', icon: KeyRound }]
+          : []),
+        ...(isSuperAdmin
+          ? [{
+            to: '/admin/audit-logs',
+            label: 'Security Audit Logs',
+            icon: ShieldAlert,
+            iconColor: '#e11d48',
+            labelStyle: { color: '#e11d48', fontWeight: 600 },
+          }]
+          : []),
+      ],
+    }
+  );
+
+  return sections.filter((section) => section.items.length > 0);
+};
 
 const Sidebar = ({ isOpen = false, onClose }) => {
   const navigate = useNavigate();
   const rawRole = localStorage.getItem('role') || 'SUPER_ADMIN';
-  const role = rawRole.toUpperCase().replace('-', '_');
+  const role = rawRole.toUpperCase().replace(/-/g, '_');
   const isSuperAdmin = isSuperAdminUser();
-  const isDoctor = role === 'DOCTOR';
-  const isPatient = role === 'PATIENT';
-  const isReceptionist = role === 'RECEPTIONIST';
-  
-  // All hospital staff who operate within the enterprise portal
-  const isStaff = !isDoctor && !isPatient && !isReceptionist;
+  const sections = buildMenuSections({ role, isSuperAdmin });
 
   const handleLogout = async () => {
     await logoutUser();
     navigate('/');
   };
 
+  const navClass = ({ isActive }) => `${styles.navItem} ${isActive ? styles.active : ''}`;
+
   return (
     <aside className={`${styles.sidebar} ${isOpen ? styles.sidebarOpen : ''}`}>
-      {/* Brand Header */}
       <div className={styles.sidebarHeader}>
         <div className={styles.logoContainer}>
           <div className={styles.logoIcon}>
@@ -68,232 +263,23 @@ const Sidebar = ({ isOpen = false, onClose }) => {
         </div>
       </div>
 
-      {/* Nav Menu Body with Comfortable Spacing */}
       <nav className={styles.navMenu}>
-        {/* HOSPITAL STAFF & ENTERPRISE PORTAL NAV */}
-        {isStaff && (
-          <>
-            <div className={styles.menuSectionTitle}>OPERATIONS</div>
-            
-            <NavLink to="/admin/dashboard" className={({ isActive }) => `${styles.navItem} ${isActive ? styles.active : ''}`}>
-              <LayoutDashboard size={19} className={styles.itemIcon} />
-              <span>Main Dashboard</span>
-            </NavLink>
-
-            {(canRead('USER') || hasPermission('ROLE_MANAGE') || isSuperAdmin) && (
-              <NavLink to="/admin/users" className={({ isActive }) => `${styles.navItem} ${isActive ? styles.active : ''}`}>
-                <Users size={19} className={styles.itemIcon} />
-                <span>User & Role Management</span>
-              </NavLink>
-            )}
-
-            {(canRead('PATIENT') || isSuperAdmin) && (
-              <NavLink to="/admin/patients" className={({ isActive }) => `${styles.navItem} ${isActive ? styles.active : ''}`}>
-                <UserCheck size={19} className={styles.itemIcon} />
-                <span>Patient Records</span>
-              </NavLink>
-            )}
-
-            {(canRead('DOCTOR') || isSuperAdmin) && (
-              <NavLink to="/admin/doctors" className={({ isActive }) => `${styles.navItem} ${isActive ? styles.active : ''}`}>
-                <Stethoscope size={19} className={styles.itemIcon} />
-                <span>Doctor Roster</span>
-              </NavLink>
-            )}
-
-            {(canRead('APPOINTMENT') || isSuperAdmin) && (
-              <NavLink to="/admin/appointments" className={({ isActive }) => `${styles.navItem} ${isActive ? styles.active : ''}`}>
-                <Calendar size={19} className={styles.itemIcon} />
-                <span>Master Appointments</span>
-              </NavLink>
-            )}
-
-            {(canRead('DEPARTMENT') || canRead('BRANCH') || isSuperAdmin) && (
-              <NavLink to="/admin/departments" className={({ isActive }) => `${styles.navItem} ${isActive ? styles.active : ''}`}>
-                <Building size={19} className={styles.itemIcon} />
-                <span>Departments & Branches</span>
-              </NavLink>
-            )}
-
-            {(canRead('PRESCRIPTION') || isSuperAdmin) && (
-              <NavLink to="/admin/prescriptions" className={({ isActive }) => `${styles.navItem} ${isActive ? styles.active : ''}`}>
-                <Pill size={19} className={styles.itemIcon} />
-                <span>Prescriptions Log</span>
-              </NavLink>
-            )}
-
-            {(canRead('PHARMACY') || isSuperAdmin) && (
-              <NavLink to="/admin/medicine-store" className={({ isActive }) => `${styles.navItem} ${isActive ? styles.active : ''}`}>
-                <Store size={19} className={styles.itemIcon} />
-                <span>Pharmacy Store</span>
-              </NavLink>
-            )}
-
-            {(canRead('CHARGES') || canRead('BILLING') || hasPermission('PAYMENT_MANAGE') || isSuperAdmin) && (
-              <NavLink to="/admin/hospital-charges" className={({ isActive }) => `${styles.navItem} ${isActive ? styles.active : ''}`}>
-                <Receipt size={19} className={styles.itemIcon} />
-                <span>Hospital Charges & Billing</span>
-              </NavLink>
-            )}
-
-            {(canRead('DIAGNOSTICS') || hasPermission('LAB_READ') || hasPermission('RADIOLOGY_READ') || isSuperAdmin) && (
-              <NavLink to="/admin/diagnostics" className={({ isActive }) => `${styles.navItem} ${isActive ? styles.active : ''}`}>
-                <Activity size={19} className={styles.itemIcon} />
-                <span>Clinical & Diagnostics</span>
-              </NavLink>
-            )}
-
-            {(canRead('SURGERY') || hasPermission('SURGERY_MANAGE') || isSuperAdmin) && (
-              <NavLink to="/admin/surgeries" className={({ isActive }) => `${styles.navItem} ${isActive ? styles.active : ''}`}>
-                <Syringe size={19} className={styles.itemIcon} />
-                <span>Surgery Management</span>
-              </NavLink>
-            )}
-
-            <div className={styles.menuSectionTitle}>INPATIENT & FACILITIES</div>
-
-            {(canRead('BED') || hasPermission('BED_CLEAN') || hasPermission('BED_TRANSFER') || hasPermission('HOUSEKEEPING_READ') || isSuperAdmin) && (
-              <NavLink to="/admin/beds" className={({ isActive }) => `${styles.navItem} ${isActive ? styles.active : ''}`}>
-                <Bed size={19} className={styles.itemIcon} />
-                <span>Inpatient & Bed Management</span>
-              </NavLink>
-            )}
-
-            {(hasPermission('FACILITY_MANAGE') || isSuperAdmin) && (
-              <NavLink to="/admin/facilities" className={({ isActive }) => `${styles.navItem} ${isActive ? styles.active : ''}`}>
-                <Building2 size={19} className={styles.itemIcon} />
-                <span>Hospital Infrastructure</span>
-              </NavLink>
-            )}
-
-            {/* HR & Telemetry */}
-            {(canRead('STAFF') || hasPermission('HR_MANAGE') || isSuperAdmin) && (
-              <>
-                <div className={styles.menuSectionTitle}>HR & TELEMETRY</div>
-                
-                <NavLink to="/admin/staff" className={({ isActive }) => `${styles.navItem} ${isActive ? styles.active : ''}`}>
-                  <UserCog size={19} className={styles.itemIcon} />
-                  <span>HR Staff Management</span>
+        {sections.map((section) => (
+          <React.Fragment key={section.title}>
+            <div className={styles.menuSectionTitle}>{section.title}</div>
+            {section.items.map((item) => {
+              const Icon = item.icon;
+              return (
+                <NavLink key={item.to} to={item.to} className={navClass} onClick={onClose}>
+                  <Icon size={19} color={item.iconColor} className={styles.itemIcon} />
+                  <span style={item.labelStyle}>{item.label}</span>
                 </NavLink>
-
-                <NavLink to="/admin/employment-types" className={({ isActive }) => `${styles.navItem} ${isActive ? styles.active : ''}`}>
-                  <Briefcase size={19} className={styles.itemIcon} />
-                  <span>Employment Types</span>
-                </NavLink>
-
-                <NavLink to="/admin/shifts" className={({ isActive }) => `${styles.navItem} ${isActive ? styles.active : ''}`}>
-                  <Clock size={19} className={styles.itemIcon} />
-                  <span>Shift Schedules</span>
-                </NavLink>
-
-                <NavLink to="/admin/attendance" className={({ isActive }) => `${styles.navItem} ${isActive ? styles.active : ''}`}>
-                  <Activity size={19} className={styles.itemIcon} />
-                  <span>Attendance Pulse</span>
-                </NavLink>
-
-                <NavLink to="/admin/payroll" className={({ isActive }) => `${styles.navItem} ${isActive ? styles.active : ''}`}>
-                  <Receipt size={19} className={styles.itemIcon} />
-                  <span>Payroll & Extra Duty</span>
-                </NavLink>
-
-                <NavLink to="/admin/billing-ops" className={({ isActive }) => `${styles.navItem} ${isActive ? styles.active : ''}`}>
-                  <Receipt size={19} className={styles.itemIcon} />
-                  <span>Clearance & Refunds</span>
-                </NavLink>
-
-                <NavLink to="/admin/clinical-records" className={({ isActive }) => `${styles.navItem} ${isActive ? styles.active : ''}`}>
-                  <ClipboardList size={19} className={styles.itemIcon} />
-                  <span>Vitals & Discharge</span>
-                </NavLink>
-              </>
-            )}
-
-            {/* Super Admin Security & Audits */}
-            {(isSuperAdmin || hasPermission('ROLE_MANAGE') || hasPermission('AUDIT_VIEW')) && (
-              <>
-                <div className={styles.menuSectionTitle}>SECURITY & ACCESS</div>
-                {(hasPermission('ROLE_MANAGE') || isSuperAdmin) && (
-                  <NavLink to="/admin/roles" className={({ isActive }) => `${styles.navItem} ${isActive ? styles.active : ''}`}>
-                    <KeyRound size={19} className={styles.itemIcon} />
-                    <span>System Roles & Permissions</span>
-                  </NavLink>
-                )}
-                {(hasPermission('AUDIT_VIEW') || isSuperAdmin) && (
-                  <NavLink to="/admin/audit-logs" className={({ isActive }) => `${styles.navItem} ${isActive ? styles.active : ''}`}>
-                    <ShieldAlert size={19} color="#e11d48" className={styles.itemIcon} />
-                    <span style={{ color: '#e11d48', fontWeight: 600 }}>Security Audit Logs</span>
-                  </NavLink>
-                )}
-              </>
-            )}
-          </>
-        )}
-
-        {/* DOCTOR WORKSPACE */}
-        {isDoctor && (
-          <>
-            <div className={styles.menuSectionTitle}>DOCTOR WORKSPACE</div>
-            <NavLink to="/doctor/dashboard" className={({ isActive }) => `${styles.navItem} ${isActive ? styles.active : ''}`}>
-              <LayoutDashboard size={19} className={styles.itemIcon} /> <span>Doctor Dashboard</span>
-            </NavLink>
-            <NavLink to="/doctor/appointments" className={({ isActive }) => `${styles.navItem} ${isActive ? styles.active : ''}`}>
-              <Calendar size={19} className={styles.itemIcon} /> <span>My Consultation Queue</span>
-            </NavLink>
-            <NavLink to="/doctor/prescriptions" className={({ isActive }) => `${styles.navItem} ${isActive ? styles.active : ''}`}>
-              <FileText size={19} className={styles.itemIcon} /> <span>Write Prescriptions</span>
-            </NavLink>
-            <NavLink to="/doctor/leaves" className={({ isActive }) => `${styles.navItem} ${isActive ? styles.active : ''}`}>
-              <Clock size={19} className={styles.itemIcon} /> <span>My Leave Applications</span>
-            </NavLink>
-            <NavLink to="/doctor/payslips" className={({ isActive }) => `${styles.navItem} ${isActive ? styles.active : ''}`}>
-              <Receipt size={19} className={styles.itemIcon} /> <span>My Payslips</span>
-            </NavLink>
-            <NavLink to="/doctor/clinical-records" className={({ isActive }) => `${styles.navItem} ${isActive ? styles.active : ''}`}>
-              <ClipboardList size={19} className={styles.itemIcon} /> <span>Vitals & Discharge</span>
-            </NavLink>
-          </>
-        )}
-
-        {/* PATIENT PORTAL */}
-        {isPatient && (
-          <>
-            <div className={styles.menuSectionTitle}>PATIENT PORTAL</div>
-            <NavLink to="/patient/dashboard" className={({ isActive }) => `${styles.navItem} ${isActive ? styles.active : ''}`}>
-              <LayoutDashboard size={19} className={styles.itemIcon} /> <span>Health Overview</span>
-            </NavLink>
-            <NavLink to="/patient/book-appointment" className={({ isActive }) => `${styles.navItem} ${isActive ? styles.active : ''}`}>
-              <CalendarPlus size={19} className={styles.itemIcon} /> <span>Book Consultation</span>
-            </NavLink>
-            <NavLink to="/patient/my-prescriptions" className={({ isActive }) => `${styles.navItem} ${isActive ? styles.active : ''}`}>
-              <Pill size={19} className={styles.itemIcon} /> <span>My Prescriptions</span>
-            </NavLink>
-            <NavLink to="/patient/my-bills" className={({ isActive }) => `${styles.navItem} ${isActive ? styles.active : ''}`}>
-              <Receipt size={19} className={styles.itemIcon} /> <span>My Hospital Bills</span>
-            </NavLink>
-          </>
-        )}
-
-        {/* RECEPTION DESK */}
-        {isReceptionist && (
-          <>
-            <div className={styles.menuSectionTitle}>RECEPTION DESK</div>
-            <NavLink to="/receptionist/dashboard" className={({ isActive }) => `${styles.navItem} ${isActive ? styles.active : ''}`}>
-              <LayoutDashboard size={19} className={styles.itemIcon} /> <span>Desk Overview</span>
-            </NavLink>
-            <NavLink to="/receptionist/patient-registration" className={({ isActive }) => `${styles.navItem} ${isActive ? styles.active : ''}`}>
-              <ClipboardList size={19} className={styles.itemIcon} /> <span>Patient Onboarding</span>
-            </NavLink>
-            <NavLink to="/receptionist/beds" className={({ isActive }) => `${styles.navItem} ${isActive ? styles.active : ''}`}>
-              <Bed size={19} className={styles.itemIcon} /> <span>Live Bed Matrix</span>
-            </NavLink>
-            <NavLink to="/receptionist/walk-in-appointments" className={({ isActive }) => `${styles.navItem} ${isActive ? styles.active : ''}`}>
-              <CalendarPlus size={19} className={styles.itemIcon} /> <span>Walk-in Appointments</span>
-            </NavLink>
-          </>
-        )}
+              );
+            })}
+          </React.Fragment>
+        ))}
       </nav>
 
-      {/* Modern, Comfortable Sign Out Button (Always 100% visible, never cut off) */}
       <div className={styles.sidebarFooter}>
         <button type="button" className={styles.logoutBtn} onClick={handleLogout}>
           <LogOut size={17} />

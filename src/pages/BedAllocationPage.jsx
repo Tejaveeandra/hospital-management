@@ -1,10 +1,12 @@
-﻿import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import * as facilityApi from '../api/facilityApi';
 import api from '../api/api';
 import styles from './ModulePages.module.css';
 import { useSearchParams } from 'react-router-dom';
+import { hasAnyPermission } from '../utils/permissionUtils';
 
 const BedAllocationPage = () => {
+  const canAllocateBed = hasAnyPermission('BED_CREATE', 'BED_ALLOCATE', 'BED_WRITE', 'BED_MANAGE', 'FACILITY_MANAGE');
   const [searchParams] = useSearchParams();
   const op = searchParams.get('op') || 'allocate';
 
@@ -53,7 +55,15 @@ const BedAllocationPage = () => {
       <h2>Bed Management & Allocation</h2>
       {msg && <div style={{color: msg.includes('Error') ? 'red' : 'green', margin: '1rem 0', fontWeight: 'bold'}}>{msg}</div>}
 
-      {op === 'allocate' && (
+      {op === 'allocate' && !canAllocateBed && (
+        <div className={styles.formCard}>
+          <p style={{ margin: 0, color: '#64748b' }}>
+            You have read-only bed access. Bed allocation requires <code>BED_ALLOCATE</code>, <code>BED_CREATE</code>, or <code>BED_MANAGE</code>.
+          </p>
+        </div>
+      )}
+
+      {op === 'allocate' && canAllocateBed && (
         <div className={styles.formCard}>
           <h3>Allocate a Bed</h3>
           <form onSubmit={handleAllocate} style={{display: 'flex', flexDirection: 'column', gap: '1rem', maxWidth: '400px'}}>

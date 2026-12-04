@@ -1,20 +1,26 @@
+
 import React, { useState, useEffect } from "react";
 import { useSearchParams } from "react-router-dom";
 import api from "../api/api";
+import { showToast } from "../components/ToastPopup";
+import { hasAnyPermission } from "../utils/permissionUtils";
 import styles from "./DepartmentsPage.module.css";
 import { Building2, MapPin, Phone, Mail, CheckCircle, PlusCircle, ListFilter, ArrowLeft } from "lucide-react";
 
 const DepartmentsPage = ({ allowedOperations = [], initialOperation, isEmbedded = false }) => {
+  const canCreateDept = hasAnyPermission("DEPARTMENT_CREATE", "DEPARTMENT_MANAGE");
+  const canDeleteDept = hasAnyPermission("DEPARTMENT_DELETE", "DEPARTMENT_MANAGE");
+  const canCreateBranch = hasAnyPermission("BRANCH_CREATE", "BRANCH_MANAGE", "DEPARTMENT_MANAGE");
   const [searchParams, setSearchParams] = useSearchParams();
   const [operationMode, setOperationMode] = useState(initialOperation || searchParams.get("op") || null);
   const [departments, setDepartments] = useState([]);
   const [subDepartments, setSubDepartments] = useState([]);
   const [branches, setBranches] = useState([]);
-  
+
   const [selectedDept, setSelectedDept] = useState(null);
   const [departmentId, setDepartmentId] = useState("");
   const [departmentName, setDepartmentName] = useState("");
-  
+
   // Sub-Department state
   const [subDeptName, setSubDeptName] = useState("");
   const [selectedDeptForSub, setSelectedDeptForSub] = useState("");
@@ -33,7 +39,12 @@ const DepartmentsPage = ({ allowedOperations = [], initialOperation, isEmbedded 
   });
 
   const [doctorsInDept, setDoctorsInDept] = useState([]);
-  const [message, setMessage] = useState("");
+  const setMessage = (msg) => {
+    if (msg) {
+      const lower = String(msg).toLowerCase();
+      showToast(msg, (lower.includes("error") || lower.includes("failed") || lower.includes("invalid") || lower.includes("please")) ? "error" : "success");
+    }
+  };
   const [loading, setLoading] = useState(false);
 
   const handleSelectOperation = (mode) => {
@@ -65,7 +76,6 @@ const DepartmentsPage = ({ allowedOperations = [], initialOperation, isEmbedded 
     try {
       const res = await api.get("/api/departments");
       setDepartments(Array.isArray(res.data) ? res.data : []);
-      setMessage("Departments loaded successfully.");
     } catch (e) {
       setMessage("Error loading departments.");
       setDepartments([]);
@@ -79,7 +89,6 @@ const DepartmentsPage = ({ allowedOperations = [], initialOperation, isEmbedded 
     try {
       const res = await api.get("/api/branches");
       setBranches(Array.isArray(res.data) ? res.data : []);
-      setMessage("Hospital branches loaded successfully.");
     } catch (e) {
       setMessage("Error loading hospital branches.");
       setBranches([]);
@@ -94,7 +103,6 @@ const DepartmentsPage = ({ allowedOperations = [], initialOperation, isEmbedded 
       const url = deptId ? `/admin/sub-departments/by-department/${deptId}` : "/admin/sub-departments/list";
       const res = await api.get(url);
       setSubDepartments(Array.isArray(res.data) ? res.data : []);
-      setMessage(deptId ? `Sub-departments loaded for Department #${deptId}` : "All sub-departments loaded.");
     } catch (e) {
       setMessage("Error loading sub-departments.");
       setSubDepartments([]);
@@ -206,7 +214,6 @@ const DepartmentsPage = ({ allowedOperations = [], initialOperation, isEmbedded 
   return (
     <div className={`${styles.container} ${isEmbedded ? styles.embedded : ''}`}>
       {loading && <div className={styles.loadingBanner}>Loading...</div>}
-      {message && <div className={styles.messageBanner}>{message}</div>}
 
       {/* HUB VIEW: Departments & Branches Operation Hub Cards when no operation is selected */}
       {!operationMode && (
@@ -219,7 +226,7 @@ const DepartmentsPage = ({ allowedOperations = [], initialOperation, isEmbedded 
           </div>
 
           <div className={styles.operationCardsGrid}>
-            <div 
+            <div
               className={styles.opCard}
               onClick={() => handleSelectOperation('List Departments')}
             >
@@ -233,21 +240,23 @@ const DepartmentsPage = ({ allowedOperations = [], initialOperation, isEmbedded 
               <span className={styles.opCardBadge}>{departments.length} Units</span>
             </div>
 
-            <div 
-              className={styles.opCard}
-              onClick={() => handleSelectOperation('Add Department')}
-            >
-              <div className={styles.opCardIcon}>
-                <PlusCircle size={22} />
+            {canCreateDept && (
+              <div
+                className={styles.opCard}
+                onClick={() => handleSelectOperation('Add Department')}
+              >
+                <div className={styles.opCardIcon}>
+                  <PlusCircle size={22} />
+                </div>
+                <div className={styles.opCardInfo}>
+                  <h4>Add Department</h4>
+                  <p>Register new clinical or operational department</p>
+                </div>
+                <span className={`${styles.opCardBadge} ${styles.badgeGreen}`}>+ Add Dept</span>
               </div>
-              <div className={styles.opCardInfo}>
-                <h4>Add Department</h4>
-                <p>Register new clinical or operational department</p>
-              </div>
-              <span className={`${styles.opCardBadge} ${styles.badgeGreen}`}>+ Add Dept</span>
-            </div>
+            )}
 
-            <div 
+            <div
               className={styles.opCard}
               onClick={() => handleSelectOperation('List Branches')}
             >
@@ -261,21 +270,23 @@ const DepartmentsPage = ({ allowedOperations = [], initialOperation, isEmbedded 
               <span className={`${styles.opCardBadge} ${styles.badgeBlue}`}>{branches.length} Branches</span>
             </div>
 
-            <div 
-              className={styles.opCard}
-              onClick={() => handleSelectOperation('Add Branch')}
-            >
-              <div className={styles.opCardIcon}>
-                <PlusCircle size={22} />
+            {canCreateBranch && (
+              <div
+                className={styles.opCard}
+                onClick={() => handleSelectOperation('Add Branch')}
+              >
+                <div className={styles.opCardIcon}>
+                  <PlusCircle size={22} />
+                </div>
+                <div className={styles.opCardInfo}>
+                  <h4>Add Branch</h4>
+                  <p>Onboard a new hospital branch location</p>
+                </div>
+                <span className={`${styles.opCardBadge} ${styles.badgeGreen}`}>+ Add Branch</span>
               </div>
-              <div className={styles.opCardInfo}>
-                <h4>Add Branch</h4>
-                <p>Onboard a new hospital branch location</p>
-              </div>
-              <span className={`${styles.opCardBadge} ${styles.badgeGreen}`}>+ Add Branch</span>
-            </div>
+            )}
 
-            <div 
+            <div
               className={styles.opCard}
               onClick={() => handleSelectOperation('Sub-Departments')}
             >
@@ -519,12 +530,54 @@ const DepartmentsPage = ({ allowedOperations = [], initialOperation, isEmbedded 
             <ListFilter className={styles.headerIcon} />
             <h3>Specialty Sub-Divisions</h3>
           </div>
-          
-          <div className={styles.subDeptFormCard}>
-            <h4>Add New Sub-Division</h4>
-            <form onSubmit={handleCreateSubDept} className={styles.gridForm}>
-              <div className={styles.formGroup}>
-                <label>Parent Department *</label>
+
+          {canCreateDept ? (
+            <div className={styles.subDeptFormCard}>
+              <h4>Add New Sub-Division</h4>
+              <form onSubmit={handleCreateSubDept} className={styles.gridForm}>
+                <div className={styles.formGroup}>
+                  <label>Parent Department *</label>
+                  <select
+                    value={selectedDeptForSub}
+                    onChange={(e) => {
+                      setSelectedDeptForSub(e.target.value);
+                      fetchSubDepartments(e.target.value);
+                    }}
+                    disabled={loading}
+                    required
+                  >
+                    <option value="">-- Choose Department --</option>
+                    {departments.map((d) => (
+                      <option key={d.departmentId} value={d.departmentId}>
+                        {d.departmentName} (ID: #{d.departmentId})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className={styles.formGroup}>
+                  <label>Sub-Department / Specialty Name *</label>
+                  <input
+                    type="text"
+                    value={subDeptName}
+                    onChange={(e) => setSubDeptName(e.target.value)}
+                    placeholder="e.g. Interventional Cardiology, Electrophysiology"
+                    disabled={loading}
+                    required
+                  />
+                </div>
+
+                <div className={styles.formActions}>
+                  <button type="submit" disabled={loading} className={styles.submitBtn}>
+                    Add Sub-Division
+                  </button>
+                </div>
+              </form>
+            </div>
+          ) : (
+            <div className={styles.subDeptFormCard}>
+              <div className={styles.formGroup} style={{ maxWidth: 340 }}>
+                <label>Filter by Parent Department</label>
                 <select
                   value={selectedDeptForSub}
                   onChange={(e) => {
@@ -532,9 +585,8 @@ const DepartmentsPage = ({ allowedOperations = [], initialOperation, isEmbedded 
                     fetchSubDepartments(e.target.value);
                   }}
                   disabled={loading}
-                  required
                 >
-                  <option value="">-- Choose Department --</option>
+                  <option value="">All Departments</option>
                   {departments.map((d) => (
                     <option key={d.departmentId} value={d.departmentId}>
                       {d.departmentName} (ID: #{d.departmentId})
@@ -542,26 +594,8 @@ const DepartmentsPage = ({ allowedOperations = [], initialOperation, isEmbedded 
                   ))}
                 </select>
               </div>
-
-              <div className={styles.formGroup}>
-                <label>Sub-Department / Specialty Name *</label>
-                <input
-                  type="text"
-                  value={subDeptName}
-                  onChange={(e) => setSubDeptName(e.target.value)}
-                  placeholder="e.g. Interventional Cardiology, Electrophysiology"
-                  disabled={loading}
-                  required
-                />
-              </div>
-
-              <div className={styles.formActions}>
-                <button type="submit" disabled={loading} className={styles.submitBtn}>
-                  Add Sub-Division
-                </button>
-              </div>
-            </form>
-          </div>
+            </div>
+          )}
 
           <h4 className={styles.sectionSubtitle}>Existing Sub-Divisions</h4>
           {subDepartments.length > 0 ? (
@@ -571,7 +605,7 @@ const DepartmentsPage = ({ allowedOperations = [], initialOperation, isEmbedded 
                   <th>Sub-Dept ID</th>
                   <th>Sub-Department Name</th>
                   <th>Parent Dept ID</th>
-                  <th>Actions</th>
+                  {canDeleteDept && <th>Actions</th>}
                 </tr>
               </thead>
               <tbody>
@@ -580,15 +614,17 @@ const DepartmentsPage = ({ allowedOperations = [], initialOperation, isEmbedded 
                     <td>#{sd.subDeptId || sd.id}</td>
                     <td><strong>{sd.subDeptName || sd.name}</strong></td>
                     <td>Dept #{sd.deptId}</td>
-                    <td>
-                      <button 
-                        onClick={() => handleDeleteSubDept(sd.subDeptId || sd.id)} 
-                        className={styles.dangerBtn}
-                        disabled={loading}
-                      >
-                        Delete
-                      </button>
-                    </td>
+                    {canDeleteDept && (
+                      <td>
+                        <button
+                          onClick={() => handleDeleteSubDept(sd.subDeptId || sd.id)}
+                          className={styles.dangerBtn}
+                          disabled={loading}
+                        >
+                          Delete
+                        </button>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>

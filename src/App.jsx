@@ -8,10 +8,12 @@ import ProtectedRoute from './components/ProtectedRoute';
 import SessionManager from './components/SessionManager';
 import ToastPopup from './components/ToastPopup';
 
-import AdminRoutes from './routes/AdminRoutes';
-import DoctorRoutes from './routes/DoctorRoutes';
-import PatientRoutes from './routes/PatientRoutes';
-import ReceptionistRoutes from './routes/ReceptionistRoutes';
+import {
+  AdminPortalRoutes,
+  DoctorPortalRoutes,
+  PatientPortalRoutes,
+  ReceptionistPortalRoutes,
+} from './routes/AppRoutes';
 
 /**
  * Hospital Management Root Application
@@ -37,23 +39,23 @@ const App = () => {
           External PATIENT role is excluded.
         */}
         <Route element={<ProtectedRoute allowAllStaff={true} disallowedRoles={['PATIENT']} />}>
-          <Route path="/admin/*" element={<AdminRoutes />} />
+          <Route path="/admin/*" element={<AdminPortalRoutes />} />
           <Route path="/super-admin-dashboard" element={<Navigate to="/admin/dashboard" replace />} />
         </Route>
 
         {/* Doctor Portal (/doctor/*) - accessible by DOCTOR role or users with doctor clinical permissions */}
         <Route element={<ProtectedRoute allowedRoles={['DOCTOR']} requiredPermissions={['DOCTOR_READ', 'DOCTOR_MANAGE', 'PRESCRIPTION_CREATE']} />}>
-          <Route path="/doctor/*" element={<DoctorRoutes />} />
+          <Route path="/doctor/*" element={<DoctorPortalRoutes />} />
         </Route>
 
         {/* Patient Portal (/patient/*) - accessible by PATIENT role */}
         <Route element={<ProtectedRoute allowedRoles={['PATIENT']} />}>
-          <Route path="/patient/*" element={<PatientRoutes />} />
+          <Route path="/patient/*" element={<PatientPortalRoutes />} />
         </Route>
 
         {/* Receptionist Portal (/receptionist/*) - accessible by RECEPTIONIST role or appointment staff */}
         <Route element={<ProtectedRoute allowedRoles={['RECEPTIONIST']} requiredPermissions={['APPOINTMENT_CREATE', 'APPOINTMENT_READ', 'BILLING_READ']} />}>
-          <Route path="/receptionist/*" element={<ReceptionistRoutes />} />
+          <Route path="/receptionist/*" element={<ReceptionistPortalRoutes />} />
         </Route>
 
         {/* Fallback to Login */}

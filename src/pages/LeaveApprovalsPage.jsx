@@ -1,9 +1,11 @@
-﻿import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import * as generatedApi from '../api/generatedApi'; // assuming leave APIs are there, or I'll mock
 import api from '../api/api';
+import { hasAnyPermission } from '../utils/permissionUtils';
 import styles from './ModulePages.module.css';
 
 const LeaveApprovalsPage = () => {
+  const canApproveLeave = hasAnyPermission('DOCTOR_LEAVE_MANAGE', 'SHIFT_MANAGE', 'HR_MANAGE');
   const [pendingLeaves, setPendingLeaves] = useState([]);
   const [loading, setLoading] = useState(false);
   const [msg, setMsg] = useState('');
@@ -54,7 +56,7 @@ const LeaveApprovalsPage = () => {
               <th>Doctor ID</th>
               <th>Dates</th>
               <th>Type</th>
-              <th>Actions</th>
+              {canApproveLeave && <th>Actions</th>}
             </tr>
           </thead>
           <tbody>
@@ -64,10 +66,12 @@ const LeaveApprovalsPage = () => {
                 <td style={{fontWeight: 'bold', color: 'var(--primary-color)'}}>{leave.doctorId}</td>
                 <td>{leave.startDate} to {leave.endDate}</td>
                 <td>{leave.leaveType}</td>
+                {canApproveLeave && (
                 <td>
                   <button onClick={() => handleStatusUpdate(leave.id, 'APPROVED')} className={styles.submitBtn} style={{background: '#10b981', marginRight: '10px', padding: '5px 10px'}}>Approve</button>
                   <button onClick={() => handleStatusUpdate(leave.id, 'REJECTED')} className={styles.submitBtn} style={{background: '#ef4444', padding: '5px 10px'}}>Reject</button>
                 </td>
+                )}
               </tr>
             ))}
             {pendingLeaves.length === 0 && !loading && <tr><td colSpan="5">No pending leave requests.</td></tr>}

@@ -7,12 +7,14 @@ import { useSearchParams } from 'react-router-dom';
 import { showToast } from '../components/ToastPopup';
 
 const SurgeryPage = () => {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const op = searchParams.get('op') || 'viewAll';
 
   // Catalog State
   const [catalog, setCatalog] = useState([]);
+  const [schedules, setSchedules] = useState([]);
   const [surgeryName, setSurgeryName] = useState('');
+  const [basePrice, setBasePrice] = useState('');
   const [description, setDescription] = useState('');
   const [estimatedDurationMins, setEstimatedDurationMins] = useState('');
 
@@ -20,8 +22,9 @@ const SurgeryPage = () => {
   const [patients, setPatients] = useState([]);
   const [selectedPatient, setSelectedPatient] = useState('');
   const [selectedCatalogId, setSelectedCatalogId] = useState('');
+  const [otRoomNumber, setOtRoomNumber] = useState('OT-01');
   const [surgeryDate, setSurgeryDate] = useState('');
-  
+
   // Update State
   const [updateId, setUpdateId] = useState('');
 
@@ -52,26 +55,42 @@ const SurgeryPage = () => {
 
   useEffect(() => {
     loadCatalog();
+    loadSchedules();
     if (op === 'schedule') {
       loadPatients();
     }
   }, [op]);
 
+  const loadSchedules = async () => {
+    try {
+      const res = await api.get('/api/surgeries/schedules');
+      const data = Array.isArray(res.data) ? res.data : (res.data?.content || []);
+      setSchedules(data);
+    } catch (e) {
+      console.error(e);
+      setSchedules([]);
+    }
+  };
+
   const loadCatalog = async () => {
     try {
       const res = await getSurgeryCatalog();
-      setCatalog(res.data);
+      const data = Array.isArray(res.data) ? res.data : (res.data?.content || []);
+      setCatalog(data);
     } catch (e) {
       console.error(e);
+      setCatalog([]);
     }
   };
 
   const loadPatients = async () => {
     try {
       const res = await getPatients();
-      setPatients(res.data);
+      const data = Array.isArray(res.data) ? res.data : (res.data?.content || []);
+      setPatients(data);
     } catch (e) {
       console.error(e);
+      setPatients([]);
     }
   };
 
@@ -79,12 +98,16 @@ const SurgeryPage = () => {
     e.preventDefault();
     setLoading(true); setMsg('');
     try {
-      await createSurgeryCatalog({ surgeryName, description, estimatedDurationMins: parseInt(estimatedDurationMins) });
-      setSurgeryName(''); setDescription(''); setEstimatedDurationMins('');
+      await createSurgeryCatalog({
+        surgeryName,
+        basePrice: parseFloat(basePrice || '0'),
+        estimatedDurationMinutes: parseInt(estimatedDurationMins, 10),
+      });
+      setSurgeryName(''); setBasePrice(''); setDescription(''); setEstimatedDurationMins('');
       setMsg('Catalog item added!');
       loadCatalog();
     } catch (e) {
-      setMsg('Error adding to catalog.');
+      setMsg(e.response?.data?.message || 'Error adding to catalog.');
     } finally {
       setLoading(false);
     }
@@ -93,12 +116,13 @@ const SurgeryPage = () => {
   const handleFetchForUpdate = (e) => {
     const selected = catalog.find(c => c.id.toString() === e.target.value);
     setUpdateId(e.target.value);
-    if(selected) {
+    if (selected) {
       setSurgeryName(selected.surgeryName);
-      setDescription(selected.description);
-      setEstimatedDurationMins(selected.estimatedDurationMins);
+      setBasePrice(selected.basePrice != null ? String(selected.basePrice) : '');
+      setDescription(selected.description || '');
+      setEstimatedDurationMins(selected.estimatedDurationMinutes ?? selected.estimatedDurationMins ?? '');
     } else {
-      setSurgeryName(''); setDescription(''); setEstimatedDurationMins('');
+      setSurgeryName(''); setBasePrice(''); setDescription(''); setEstimatedDurationMins('');
     }
   };
 
@@ -106,8 +130,11 @@ const SurgeryPage = () => {
     e.preventDefault();
     setLoading(true); setMsg('');
     try {
-      // Mocking update endpoint for catalog
-      await api.put('/api/surgeries/catalog/', { surgeryName, description, estimatedDurationMins: parseInt(estimatedDurationMins) });
+      await api.put(`/api/surgeries/catalog/${updateId}`, {
+        surgeryName,
+        basePrice: parseFloat(basePrice || '0'),
+        estimatedDurationMinutes: parseInt(estimatedDurationMins, 10),
+      });
       setMsg('Catalog item UPDATED successfully!');
       loadCatalog();
     } catch (e) {
@@ -121,11 +148,18 @@ const SurgeryPage = () => {
     e.preventDefault();
     setLoading(true); setMsg('');
     try {
-      await scheduleSurgery({ patientUhid: selectedPatient, surgeryCatalogId: selectedCatalogId, scheduledDate: surgeryDate });
-      setMsg('Surgery Successfully Scheduled!');
+      const res = await scheduleSurgery({
+        patientUhid: selectedPatient,
+        surgeryCatalog: { id: Number(selectedCatalogId) },
+        otRoomNumber: otRoomNumber.trim(),
+        scheduledDate: surgeryDate,
+      });
+      const code = res?.data?.surgeryCode || `#${res?.data?.id || ''}`;
+      setMsg(`Surgery ${code} scheduled in ${otRoomNumber.trim()}!`);
       setSelectedPatient(''); setSelectedCatalogId(''); setSurgeryDate('');
+      loadSchedules();
     } catch (e) {
-      setMsg('Failed to schedule surgery.');
+      setMsg(e.response?.data?.message || 'Failed to schedule surgery.');
     } finally {
       setLoading(false);
     }
@@ -182,17 +216,69 @@ const SurgeryPage = () => {
 
   return (
     <div className={styles.pageContainer}>
-      <h2>Surgery Management</h2>
-      {msg && <div style={{color: msg.includes('Error') || msg.includes('Failed') ? 'red' : 'green', margin: '1rem 0', fontWeight: 'bold'}}>{msg}</div>}
+      <div style={{ marginBottom: 16 }}>
+        <h2 style={{ margin: 0 }}>Surgery &amp; OT Management</h2>
+        <p style={{ margin: '4px 0 0', color: '#64748b', fontSize: '0.9rem' }}>
+          Manage surgical procedure catalog, schedule OT cases, and track patient surgical implants.
+        </p>
+      </div>
+      <div style={{ display: 'inline-flex', gap: '6px', padding: '5px', background: '#f1f5f9', border: '1px solid #e2e8f0', borderRadius: '12px', flexWrap: 'wrap', marginBottom: '18px' }}>
+        {[
+          { key: 'viewAll', label: 'Surgery Catalog & Implants' },
+          { key: 'schedule', label: 'Schedule Surgery' },
+          { key: 'create', label: 'Add Surgery' },
+          { key: 'update', label: 'Update Surgery' },
+          { key: 'implants', label: 'Implants Registry' },
+        ].map((tab) => (
+          <button
+            key={tab.key}
+            type="button"
+            onClick={() => setSearchParams({ op: tab.key })}
+            style={{
+              padding: '9px 15px',
+              borderRadius: '8px',
+              border: 'none',
+              background: op === tab.key ? '#ffffff' : 'transparent',
+              color: op === tab.key ? '#1d4ed8' : '#475569',
+              fontWeight: 600,
+              fontSize: '0.86rem',
+              cursor: 'pointer',
+              boxShadow: op === tab.key ? '0 1px 4px rgba(15, 23, 42, 0.08)' : 'none',
+            }}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+      {msg && (
+        <div className={`${styles.alert} ${msg.includes('Error') || msg.includes('Failed') ? styles.alertError : styles.alertSuccess}`}>
+          {msg}
+        </div>
+      )}
 
       {op === 'create' && (
         <div className={styles.formCard}>
           <h3>Add New Surgery to Catalog</h3>
-          <form onSubmit={handleCreateCatalog} style={{display: 'flex', flexDirection: 'column', gap: '1rem', maxWidth: '400px'}}>
-            <div><label>Surgery Name:</label><input type="text" value={surgeryName} onChange={e => setSurgeryName(e.target.value)} required className={styles.formInput} /></div>
-            <div><label>Description:</label><input type="text" value={description} onChange={e => setDescription(e.target.value)} required className={styles.formInput} /></div>
-            <div><label>Duration (Mins):</label><input type="number" value={estimatedDurationMins} onChange={e => setEstimatedDurationMins(e.target.value)} required className={styles.formInput} /></div>
-            <button type="submit" disabled={loading} className={styles.submitBtn}>Add Surgery to Catalog</button>
+          <form onSubmit={handleCreateCatalog} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '16px 20px' }}>
+            <div className={styles.fieldGroup}>
+              <label>Surgery Name *</label>
+              <input type="text" placeholder="e.g. Laparoscopic Appendectomy" value={surgeryName} onChange={e => setSurgeryName(e.target.value)} required className={styles.formInput} />
+            </div>
+            <div className={styles.fieldGroup}>
+              <label>Base Price (₹) *</label>
+              <input type="number" step="0.01" placeholder="15000" value={basePrice} onChange={e => setBasePrice(e.target.value)} required className={styles.formInput} />
+            </div>
+            <div className={styles.fieldGroup}>
+              <label>Estimated Duration (Minutes) *</label>
+              <input type="number" placeholder="90" value={estimatedDurationMins} onChange={e => setEstimatedDurationMins(e.target.value)} required className={styles.formInput} />
+            </div>
+            <div className={styles.fieldGroup} style={{ gridColumn: '1 / -1' }}>
+              <label>Clinical Description *</label>
+              <input type="text" placeholder="Procedure summary & OT prep requirements" value={description} onChange={e => setDescription(e.target.value)} required className={styles.formInput} />
+            </div>
+            <div style={{ gridColumn: '1 / -1', display: 'flex', justifyContent: 'flex-end' }}>
+              <button type="submit" disabled={loading} className={styles.submitBtn}>Add Surgery to Catalog</button>
+            </div>
           </form>
         </div>
       )}
@@ -200,9 +286,9 @@ const SurgeryPage = () => {
       {op === 'update' && (
         <div className={styles.formCard}>
           <h3>Update Existing Surgery</h3>
-          <form onSubmit={handleUpdateCatalog} style={{display: 'flex', flexDirection: 'column', gap: '1rem', maxWidth: '400px'}}>
-            <div>
-              <label>Select Surgery to Update:</label>
+          <form onSubmit={handleUpdateCatalog} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '16px 20px' }}>
+            <div className={styles.fieldGroup} style={{ gridColumn: '1 / -1' }}>
+              <label>Select Surgery to Update *</label>
               <select value={updateId} onChange={handleFetchForUpdate} required className={styles.formInput}>
                 <option value="">-- Select Surgery --</option>
                 {catalog.map(c => <option key={c.id} value={c.id}>{c.surgeryName}</option>)}
@@ -210,10 +296,21 @@ const SurgeryPage = () => {
             </div>
             {updateId && (
               <>
-                <div><label>Surgery Name:</label><input type="text" value={surgeryName} onChange={e => setSurgeryName(e.target.value)} required className={styles.formInput} /></div>
-                <div><label>Description:</label><input type="text" value={description} onChange={e => setDescription(e.target.value)} required className={styles.formInput} /></div>
-                <div><label>Duration (Mins):</label><input type="number" value={estimatedDurationMins} onChange={e => setEstimatedDurationMins(e.target.value)} required className={styles.formInput} /></div>
-                <button type="submit" disabled={loading} className={styles.submitBtn} style={{background: '#f59e0b'}}>Update Surgery Details</button>
+                <div className={styles.fieldGroup}>
+                  <label>Surgery Name *</label>
+                  <input type="text" value={surgeryName} onChange={e => setSurgeryName(e.target.value)} required className={styles.formInput} />
+                </div>
+                <div className={styles.fieldGroup}>
+                  <label>Duration (Minutes) *</label>
+                  <input type="number" value={estimatedDurationMins} onChange={e => setEstimatedDurationMins(e.target.value)} required className={styles.formInput} />
+                </div>
+                <div className={styles.fieldGroup} style={{ gridColumn: '1 / -1' }}>
+                  <label>Description *</label>
+                  <input type="text" value={description} onChange={e => setDescription(e.target.value)} required className={styles.formInput} />
+                </div>
+                <div style={{ gridColumn: '1 / -1', display: 'flex', justifyContent: 'flex-end' }}>
+                  <button type="submit" disabled={loading} className={styles.submitBtn}>Update Surgery Details</button>
+                </div>
               </>
             )}
           </form>
@@ -223,23 +320,32 @@ const SurgeryPage = () => {
       {op === 'schedule' && (
         <div className={styles.formCard}>
           <h3>Schedule a Surgery</h3>
-          <form onSubmit={handleSchedule} style={{display: 'flex', flexDirection: 'column', gap: '1rem', maxWidth: '400px'}}>
-            <div>
-              <label>Select Patient:</label>
+          <form onSubmit={handleSchedule} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '16px 20px' }}>
+            <div className={styles.fieldGroup}>
+              <label>Select Patient *</label>
               <select value={selectedPatient} onChange={e => setSelectedPatient(e.target.value)} required className={styles.formInput}>
                 <option value="">-- Choose Patient --</option>
-                {patients.map(p => <option key={p.uhid || p.patientId} value={p.uhid || p.patientId}>{p.patientName || p.firstName}</option>)}
+                {patients.map(p => <option key={p.uhid || p.patientId} value={p.uhid || p.patientId}>{p.patientName || p.firstName} ({p.uhid || p.patientId})</option>)}
               </select>
             </div>
-            <div>
-              <label>Select Procedure:</label>
+            <div className={styles.fieldGroup}>
+              <label>Select Procedure *</label>
               <select value={selectedCatalogId} onChange={e => setSelectedCatalogId(e.target.value)} required className={styles.formInput}>
                 <option value="">-- Choose Surgery --</option>
                 {catalog.map(s => <option key={s.id} value={s.id}>{s.surgeryName}</option>)}
               </select>
             </div>
-            <div><label>Schedule Date & Time:</label><input type="datetime-local" value={surgeryDate} onChange={e => setSurgeryDate(e.target.value)} required className={styles.formInput} /></div>
-            <button type="submit" disabled={loading} className={styles.submitBtn}>Book Surgery</button>
+            <div className={styles.fieldGroup}>
+              <label>OT Room Number *</label>
+              <input type="text" placeholder="e.g. OT-01" value={otRoomNumber} onChange={e => setOtRoomNumber(e.target.value)} required className={styles.formInput} />
+            </div>
+            <div className={styles.fieldGroup}>
+              <label>Schedule Date &amp; Time *</label>
+              <input type="datetime-local" value={surgeryDate} onChange={e => setSurgeryDate(e.target.value)} required className={styles.formInput} />
+            </div>
+            <div style={{ gridColumn: '1 / -1', display: 'flex', justifyContent: 'flex-end' }}>
+              <button type="submit" disabled={loading} className={styles.submitBtn}>Book Surgery</button>
+            </div>
           </form>
         </div>
       )}
@@ -248,10 +354,43 @@ const SurgeryPage = () => {
         <div className={styles.tableCard}>
           <h3>Master Surgery Catalog</h3>
           <table className={styles.dataTable}>
-            <thead><tr><th>ID</th><th>Surgery Name</th><th>Description</th><th>Duration (Mins)</th></tr></thead>
+            <thead><tr><th>ID</th><th>Surgery Name</th><th>Base Price (₹)</th><th>Duration (Mins)</th></tr></thead>
             <tbody>
-              {catalog.map(t => <tr key={t.id}><td>{t.id}</td><td>{t.surgeryName}</td><td>{t.description}</td><td>{t.estimatedDurationMins}</td></tr>)}
+              {catalog.map(t => <tr key={t.id}><td>{t.id}</td><td>{t.surgeryName}</td><td>₹{Number(t.basePrice || 0).toLocaleString()}</td><td>{t.estimatedDurationMinutes ?? t.estimatedDurationMins ?? 60}</td></tr>)}
               {catalog.length === 0 && <tr><td colSpan="4">No surgeries found in catalog.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {(op === 'viewAll' || op === 'schedule') && (
+        <div className={styles.tableCard} style={{ marginTop: '1.5rem' }}>
+          <h3>Scheduled Surgeries ({schedules.length})</h3>
+          <table className={styles.dataTable}>
+            <thead>
+              <tr>
+                <th>Surgery Code</th>
+                <th>Patient UHID</th>
+                <th>Procedure</th>
+                <th>OT Room</th>
+                <th>Lead Surgeon</th>
+                <th>Scheduled Date</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {schedules.map(s => (
+                <tr key={s.id}>
+                  <td><strong>{s.surgeryCode || `SRG-#${s.id}`}</strong></td>
+                  <td>{s.patientUhid}</td>
+                  <td>{s.surgeryCatalog?.surgeryName || '-'}</td>
+                  <td>{s.otRoomNumber || '-'}</td>
+                  <td>{s.leadSurgeonUsername || '-'}</td>
+                  <td>{s.scheduledDate ? new Date(s.scheduledDate).toLocaleString() : '-'}</td>
+                  <td><span className={styles.badgeBlue}>{s.status}</span></td>
+                </tr>
+              ))}
+              {schedules.length === 0 && <tr><td colSpan="7">No surgeries scheduled yet.</td></tr>}
             </tbody>
           </table>
         </div>

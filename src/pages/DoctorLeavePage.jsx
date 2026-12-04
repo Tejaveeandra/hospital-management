@@ -1,330 +1,623 @@
-import React, { useState, useEffect } from "react";
-import axios from "axios";
+
+import React, { useState, useEffect, useCallback, useMemo } from "react";
+import {
+  CalendarDays,
+  CheckCircle2,
+  XCircle,
+  Clock,
+  FilePlus2,
+  ClipboardList,
+  Trash2,
+  AlertCircle,
+  RefreshCw,
+} from "lucide-react";
 import api from "../api/api";
+import { showToast } from "../components/ToastPopup";
 import styles from "./DoctorLeavePage.module.css";
 
-const LeaveManagement = ({ allowedOperations, doctorId, isEmbedded = false }) => {
-  const [operationMode, setOperationMode] = useState(null);
+const getLocalToday = () => {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+};
+
+const LeaveManagement = ({ allowedOperations, doctorId: propDoctorId, mode, isEmbedded = false }) => {
+  const rawRole = (localStorage.getItem("role") || "").toUpperCase().replace(/-/g, "_");
+  const username = localStorage.getItem("username") || "";
+  const userIdStr = localStorage.getItem("userId") || "";
+  const isDoctorMode = mode === "doctor" || (mode !== "admin" && rawRole === "DOCTOR");
+
+  const defaultOps = isDoctorMode
+    ? ["Create Leave", "My Leaves"]
+    : ["View Pending Leaves", "View All Leaves", "Create Leave"];
+
+  const ops =
+    Array.isArray(allowedOperations) && allowedOperations.length > 0
+      ? allowedOperations
+      : defaultOps;
+
+  const [operationMode, setOperationMode] = useState(ops[0]);
+  const [doctors, setDoctors] = useState([]);
+  const [resolvedDoctorId, setResolvedDoctorId] = useState(propDoctorId ? String(propDoctorId) : "");
   const [formData, setFormData] = useState({
-    doctorId: doctorId || "",
-    startDate: new Date().toISOString().split("T")[0],
-    endDate: new Date().toISOString().split("T")[0],
+    doctorId: propDoctorId ? String(propDoctorId) : "",
+    startDate: getLocalToday(),
+    endDate: getLocalToday(),
     leaveType: "FULL_DAY",
     startTime: "",
     endTime: "",
   });
-  const [viewDoctorId, setViewDoctorId] = useState(doctorId || "");
-  const [leaveId, setLeaveId] = useState("");
-  const [message, setMessage] = useState("");
+  const setFeedback = (fb) => {
+    if (fb?.text) showToast(fb.text, fb.type === "error" ? "error" : "success");
+  };
   const [loading, setLoading] = useState(false);
   const [leaves, setLeaves] = useState([]);
+  const [recentLeaves, setRecentLeaves] = useState([]);
+
+  const fetchRecentLeaves = useCallback(
+    async (docId) => {
+      try {
+        if (isDoctorMode && docId) {
+          const res = await api.get(`/api/doctor-leaves/doctorLeave/${docId}`);
+          setRecentLeaves(Array.isArray(res.data) ? res.data : []);
+        } else if (!isDoctorMode) {
+          const res = await api.get("/api/doctor-leaves");
+          setRecentLeaves(Array.isArray(res.data) ? res.data : []);
+        }
+      } catch {
+        setRecentLeaves([]);
+      }
+    },
+    [isDoctorMode]
+  );
 
   useEffect(() => {
-    if (allowedOperations.length > 0) {
-      setOperationMode(allowedOperations[0]);
+    const loadDoctors = async () => {
+      try {
+        const res = await api.get("/doctors/getAllDoctors");
+        const list = Array.isArray(res.data) ? res.data : res.data?.content || [];
+        setDoctors(list);
+        if (!propDoctorId && isDoctorMode) {
+          const mine =
+            list.find((d) => d.username && d.username.toLowerCase() === username.toLowerCase()) ||
+            list.find((d) => userIdStr && String(d.userId) === String(userIdStr));
+          if (mine?.doctorId) {
+            const idStr = String(mine.doctorId);
+            setResolvedDoctorId(idStr);
+            setFormData((prev) => ({ ...prev, doctorId: idStr }));
+            fetchRecentLeaves(idStr);
+          }
+        } else if (propDoctorId) {
+          fetchRecentLeaves(String(propDoctorId));
+        } else if (!isDoctorMode) {
+          fetchRecentLeaves("");
+        }
+      } catch {
+        setDoctors([]);
+      }
+    };
+    loadDoctors();
+  }, [propDoctorId, isDoctorMode, username, userIdStr, fetchRecentLeaves]);
+
+  const fetchLeaves = useCallback(async () => {
+    setLoading(true);
+    try {
+      if (operationMode === "View Pending Leaves") {
+        const res = await api.get("/api/doctor-leaves/doctor-leave/pending");
+        setLeaves(Array.isArray(res.data) ? res.data : []);
+      } else if (operationMode === "View All Leaves") {
+        const res = await api.get("/api/doctor-leaves");
+        setLeaves(Array.isArray(res.data) ? res.data : []);
+      } else if (operationMode === "My Leaves" || operationMode === "View Leave by Doctor ID") {
+        const targetId = resolvedDoctorId || formData.doctorId;
+        if (targetId) {
+          const res = await api.get(`/api/doctor-leaves/doctorLeave/${targetId}`);
+          setLeaves(Array.isArray(res.data) ? res.data : []);
+        } else {
+          setLeaves([]);
+        }
+      }
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        text: err?.response?.data?.message || "Could not load leave records.",
+      });
+      setLeaves([]);
+    } finally {
+      setLoading(false);
     }
-  }, [allowedOperations]);
-
-  // Reset message when operationMode changes
-  useEffect(() => {
-    setMessage(""); // Clear message whenever operationMode changes
-  }, [operationMode]);
+  }, [operationMode, resolvedDoctorId, formData.doctorId]);
 
   useEffect(() => {
-    if (operationMode === "View All Leaves") {
-      fetchAllLeaves();
-    } else if (operationMode === "View Pending Leaves") {
-      fetchPendingLeaves();
+    setFeedback(null);
+    if (operationMode !== "Create Leave") {
+      fetchLeaves();
     }
-  }, [operationMode]);
+  }, [operationMode, fetchLeaves]);
+
+  const durationSummary = useMemo(() => {
+    if (!formData.startDate || !formData.endDate) return null;
+    const start = new Date(`${formData.startDate}T00:00:00`);
+    const end = new Date(`${formData.endDate}T00:00:00`);
+    const diffDays = Math.round((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)) + 1;
+    if (diffDays <= 0) return "Invalid date range";
+    if (formData.leaveType === "HALF_DAY") {
+      return diffDays === 1 ? "Half Day (0.5 day)" : `${diffDays} days (Half Day)`;
+    }
+    return diffDays === 1 ? "1 Day (Full Day)" : `${diffDays} Days (Full Day)`;
+  }, [formData.startDate, formData.endDate, formData.leaveType]);
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
-    console.log(`Changing ${name} to ${value}`); // Debug log
-    setFormData((prev) => ({
-      ...prev,
-      [name]: value,
-    }));
+    setFormData((prev) => {
+      const next = { ...prev, [name]: value };
+      if (name === "startDate" && prev.endDate < value) {
+        next.endDate = value;
+      }
+      return next;
+    });
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!formData.doctorId || isNaN(Number(formData.doctorId))) {
-      setMessage("Please enter a valid Doctor ID.");
+    setFeedback(null);
+    const targetDocId = resolvedDoctorId || formData.doctorId;
+    if (!targetDocId || isNaN(Number(targetDocId))) {
+      setFeedback({ type: "error", text: "Please select a valid Doctor." });
       return;
     }
     if (new Date(formData.startDate) > new Date(formData.endDate)) {
-      setMessage("Start Date cannot be after End Date.");
+      setFeedback({ type: "error", text: "Start Date cannot be after End Date." });
       return;
     }
-    // Validate startTime and endTime for HALF_DAY
     if (formData.leaveType === "HALF_DAY" && (!formData.startTime || !formData.endTime)) {
-      setMessage("Please enter both Start Time and End Time for half-day leave.");
+      setFeedback({ type: "error", text: "Please enter both Start Time and End Time for half-day leave." });
       return;
     }
 
     setLoading(true);
     try {
       const payload = {
-        ...formData,
-        doctorId: Number(formData.doctorId),
+        doctorId: Number(targetDocId),
+        startDate: formData.startDate,
+        endDate: formData.endDate,
+        leaveType: formData.leaveType,
         startTime: formData.leaveType === "HALF_DAY" ? formData.startTime : undefined,
         endTime: formData.leaveType === "HALF_DAY" ? formData.endTime : undefined,
       };
-      console.log("Submitting payload:", payload); // Debug log
       const response = await api.post("/api/doctor-leaves/addLeave", payload);
-      setMessage(`Leave created: ID ${response.data.leaveId}`);
-      setFormData({
-        doctorId: doctorId || "",
-        startDate: new Date().toISOString().split("T")[0],
-        endDate: new Date().toISOString().split("T")[0],
+      setFeedback({
+        type: "success",
+        text: `Leave request submitted successfully (Request #${response.data?.leaveId || response.data?.id || "OK"}).`,
+      });
+      setFormData((prev) => ({
+        ...prev,
+        startDate: getLocalToday(),
+        endDate: getLocalToday(),
         leaveType: "FULL_DAY",
         startTime: "",
         endTime: "",
+      }));
+      fetchRecentLeaves(targetDocId);
+    } catch (error) {
+      setFeedback({
+        type: "error",
+        text: `Error submitting leave: ${error?.response?.data?.message || error.message}`,
       });
-      if (allowedOperations.includes("View All Leaves")) fetchAllLeaves();
-    } catch (error) {
-      const errMsg = axios.isAxiosError(error) ? error.response?.data?.message || error.message : "Unknown error";
-      setMessage(`Error creating leave: ${errMsg}`);
     } finally {
       setLoading(false);
     }
   };
 
-  const fetchLeavesByDoctorId = async () => {
-    if (!viewDoctorId) {
-      setMessage("Please enter a Doctor ID.");
-      return;
-    }
+  const handleStatusUpdate = async (id, status) => {
     setLoading(true);
+    setFeedback(null);
     try {
-      const response = await api.get(`/api/doctor-leaves/doctorLeave/${viewDoctorId}`);
-      setLeaves(response.data);
-      setMessage(`Leaves for Doctor ID: ${viewDoctorId}`);
-    } catch (error) {
-      setMessage("Error fetching leaves.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const fetchAllLeaves = async () => {
-    setLoading(true);
-    try {
-      const response = await api.get("/api/doctor-leaves");
-      setLeaves(response.data);
-      setMessage("All leaves fetched.");
-    } catch (error) {
-      setMessage("Error fetching leaves.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const fetchPendingLeaves = async () => {
-    setLoading(true);
-    try {
-      const response = await api.get("/api/doctor-leaves/doctor-leave/pending");
-      setLeaves(response.data);
-      setMessage("Pending leaves fetched.");
-    } catch (error) {
-      setMessage("Error fetching pending leaves.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const updateLeaveStatus = async (status) => {
-    if (!leaveId) {
-      setMessage("Please enter a Leave ID.");
-      return;
-    }
-    setLoading(true);
-    try {
-      await api.put(`/api/doctor-leaves/doctor-leave/${leaveId}/status`, null, {
+      await api.put(`/api/doctor-leaves/doctor-leave/${id}/status`, null, {
         params: { status },
       });
-      setMessage(`Leave ID ${leaveId} updated to ${status}`);
-      if (allowedOperations.includes("View All Leaves")) fetchAllLeaves();
+      setFeedback({ type: "success", text: `Leave request #${id} marked as ${status}.` });
+      fetchLeaves();
     } catch (error) {
-      setMessage("Error updating leave.");
+      setFeedback({
+        type: "error",
+        text: `Error updating leave: ${error?.response?.data?.message || error.message}`,
+      });
     } finally {
       setLoading(false);
     }
   };
 
-  const deleteLeave = async () => {
-    if (!leaveId) {
-      setMessage("Please enter a Leave ID.");
-      return;
-    }
+  const handleDelete = async (id) => {
+    if (!window.confirm(`Delete leave request #${id}?`)) return;
     setLoading(true);
     try {
-      await api.delete(`/api/doctor-leaves/${leaveId}`);
-      setMessage(`Leave ID ${leaveId} deleted`);
-      setLeaveId("");
-      if (allowedOperations.includes("View All Leaves")) fetchAllLeaves();
+      await api.delete(`/api/doctor-leaves/${id}`);
+      setFeedback({ type: "success", text: `Leave request #${id} deleted.` });
+      fetchLeaves();
     } catch (error) {
-      setMessage("Error deleting leave.");
+      setFeedback({
+        type: "error",
+        text: `Error deleting leave: ${error?.response?.data?.message || error.message}`,
+      });
     } finally {
       setLoading(false);
     }
+  };
+
+  const doctorNameById = (id) => {
+    const d = doctors.find((doc) => String(doc.doctorId) === String(id));
+    return d ? `${d.doctorName} (${d.doctorCode})` : `Doctor #${id}`;
+  };
+
+  const statusBadgeClass = (status) => {
+    const s = (status || "PENDING").toUpperCase();
+    if (s === "APPROVED") return `${styles.badge} ${styles.badgeApproved}`;
+    if (s === "REJECTED") return `${styles.badge} ${styles.badgeRejected}`;
+    return `${styles.badge} ${styles.badgePending}`;
   };
 
   return (
-    <div className={`${styles['leave-management']} ${isEmbedded ? styles['embedded-view'] : ''}`}>
-      {loading && <div className={styles['loading']}>Loading...</div>}
-      {message && <div className={styles['message']}>{message}</div>}
+    <div className={`${styles.pageWrapper} ${isEmbedded ? styles.embeddedView : ""}`}>
+      <div className={styles.headerRow}>
+        <div className={styles.titleBlock}>
+          <h2>
+            <CalendarDays size={24} color="#2563eb" />
+            {isDoctorMode ? "My Leave Applications" : "Doctor Leave Approvals"}
+          </h2>
+          <p>
+            {isDoctorMode
+              ? "Request time off and track approval status for your scheduled OPD shifts."
+              : "Review pending leave applications, approve or reject requests, and record doctor time off."}
+          </p>
+        </div>
+
+        <div className={styles.tabBar}>
+          {ops.map((tab) => {
+            const isActive = operationMode === tab;
+            return (
+              <button
+                key={tab}
+                type="button"
+                onClick={() => setOperationMode(tab)}
+                className={`${styles.tabBtn} ${isActive ? styles.tabBtnActive : ""}`}
+              >
+                {tab === "Create Leave" ? <FilePlus2 size={15} /> : <ClipboardList size={15} />}
+                {tab}
+              </button>
+            );
+          })}
+        </div>
+      </div>
 
       {operationMode === "Create Leave" && (
-        <div className={styles['form-container']}>
-          <h3>Create Leave</h3>
-          <form onSubmit={handleSubmit}>
-            <>
-              <label>Doctor ID:</label>
-              <input name="doctorId" value={formData.doctorId} onChange={handleInputChange} disabled={!!doctorId} />
-              <label>Start Date:</label>
-              <input type="date" name="startDate" value={formData.startDate} onChange={handleInputChange} />
-              <label>End Date:</label>
-              <input type="date" name="endDate" value={formData.endDate} onChange={handleInputChange} />
-              <label>Leave Type:</label>
-              <select name="leaveType" value={formData.leaveType} onChange={handleInputChange}>
-                <option value="FULL_DAY">Full Day</option>
-                <option value="HALF_DAY">Half Day</option>
-              </select>
-              {console.log("Current leaveType:", formData.leaveType)} {/* Debug log */}
-              {formData.leaveType === "HALF_DAY" && (
-                <>
-                  <label>Start Time:</label>
-                  <input type="time" name="startTime" value={formData.startTime} onChange={handleInputChange} required />
-                  <label>End Time:</label>
-                  <input type="time" name="endTime" value={formData.endTime} onChange={handleInputChange} required />
-                </>
+        <div className={styles.splitGrid}>
+          <div className={styles.card}>
+            <div className={styles.cardHeader}>
+              <div className={styles.cardHeaderTitle}>
+                <h3>Apply for Doctor Leave</h3>
+                <p>Select leave dates and shift duration. Approved leaves automatically block OPD bookings.</p>
+              </div>
+              {durationSummary && (
+                <span className={styles.durationPill}>
+                  <Clock size={14} /> {durationSummary}
+                </span>
               )}
-              <button type="submit" disabled={loading}>Create</button>
-            </>
-          </form>
+            </div>
+
+            <form onSubmit={handleSubmit}>
+              <div className={styles.formGrid}>
+                <div className={styles.fieldGroup}>
+                  <label className={styles.fieldLabel}>Doctor</label>
+                  {isDoctorMode && resolvedDoctorId ? (
+                    <input
+                      type="text"
+                      className={styles.input}
+                      value={doctorNameById(resolvedDoctorId)}
+                      disabled
+                    />
+                  ) : (
+                    <select
+                      name="doctorId"
+                      value={formData.doctorId}
+                      onChange={handleInputChange}
+                      required
+                      className={styles.select}
+                    >
+                      <option value="">-- Select Doctor --</option>
+                      {doctors.map((d) => (
+                        <option key={d.doctorId} value={d.doctorId}>
+                          {d.doctorName} ({d.doctorCode}) {d.specialization ? `— ${d.specialization}` : ""}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+
+                <div className={styles.fieldGroup}>
+                  <label className={styles.fieldLabel}>Leave Type</label>
+                  <select
+                    name="leaveType"
+                    value={formData.leaveType}
+                    onChange={handleInputChange}
+                    className={styles.select}
+                  >
+                    <option value="FULL_DAY">Full Day</option>
+                    <option value="HALF_DAY">Half Day</option>
+                  </select>
+                </div>
+
+                <div className={styles.fieldGroup}>
+                  <label className={styles.fieldLabel}>Start Date</label>
+                  <input
+                    type="date"
+                    name="startDate"
+                    value={formData.startDate}
+                    onChange={handleInputChange}
+                    required
+                    className={styles.input}
+                  />
+                </div>
+
+                <div className={styles.fieldGroup}>
+                  <label className={styles.fieldLabel}>End Date</label>
+                  <input
+                    type="date"
+                    name="endDate"
+                    min={formData.startDate}
+                    value={formData.endDate}
+                    onChange={handleInputChange}
+                    required
+                    className={styles.input}
+                  />
+                </div>
+
+                {formData.leaveType === "HALF_DAY" && (
+                  <>
+                    <div className={styles.fieldGroup}>
+                      <label className={styles.fieldLabel}>Start Time</label>
+                      <input
+                        type="time"
+                        name="startTime"
+                        value={formData.startTime}
+                        onChange={handleInputChange}
+                        required
+                        className={styles.input}
+                      />
+                    </div>
+                    <div className={styles.fieldGroup}>
+                      <label className={styles.fieldLabel}>End Time</label>
+                      <input
+                        type="time"
+                        name="endTime"
+                        value={formData.endTime}
+                        onChange={handleInputChange}
+                        required
+                        className={styles.input}
+                      />
+                    </div>
+                  </>
+                )}
+              </div>
+
+              <div className={styles.formFooter}>
+                <button
+                  type="button"
+                  className={styles.secondaryBtn}
+                  onClick={() =>
+                    setFormData((prev) => ({
+                      ...prev,
+                      startDate: getLocalToday(),
+                      endDate: getLocalToday(),
+                      leaveType: "FULL_DAY",
+                      startTime: "",
+                      endTime: "",
+                    }))
+                  }
+                >
+                  Reset
+                </button>
+                <button type="submit" disabled={loading} className={styles.primaryBtn}>
+                  <CalendarDays size={16} />
+                  {loading ? "Submitting..." : "Submit Leave Request"}
+                </button>
+              </div>
+            </form>
+          </div>
+
+          <div className={styles.card}>
+            <div className={styles.cardHeader}>
+              <div className={styles.cardHeaderTitle}>
+                <h3>{isDoctorMode ? "My Leave Overview" : "Recent Leave Activity"}</h3>
+                <p>Summary of submitted requests and scheduling rules</p>
+              </div>
+            </div>
+
+            <div className={styles.summaryStatGrid}>
+              <div className={styles.summaryStatBox}>
+                <div className={styles.summaryStatLabel}>Total</div>
+                <div className={styles.summaryStatValue}>{recentLeaves.length}</div>
+              </div>
+              <div className={styles.summaryStatBox}>
+                <div className={styles.summaryStatLabel}>Pending</div>
+                <div className={styles.summaryStatValue} style={{ color: "#b45309" }}>
+                  {recentLeaves.filter((l) => (l.status || "PENDING") === "PENDING").length}
+                </div>
+              </div>
+              <div className={styles.summaryStatBox}>
+                <div className={styles.summaryStatLabel}>Approved</div>
+                <div className={styles.summaryStatValue} style={{ color: "#15803d" }}>
+                  {recentLeaves.filter((l) => l.status === "APPROVED").length}
+                </div>
+              </div>
+            </div>
+
+            <div className={styles.policyBox}>
+              <strong>Scheduling Policy:</strong> Once approved by Department Head / Admin, your OPD time slots for the selected dates are automatically unavailable to receptionists and patients.
+            </div>
+
+            {recentLeaves.length > 0 ? (
+              <div className={styles.recentList}>
+                {recentLeaves.slice(0, 4).map((leave) => {
+                  const id = leave.leaveId ?? leave.id;
+                  return (
+                    <div key={id} className={styles.recentItem}>
+                      <div>
+                        <div style={{ fontWeight: 600, fontSize: "0.88rem", color: "#0f172a" }}>
+                          {leave.startDate === leave.endDate
+                            ? leave.startDate
+                            : `${leave.startDate} → ${leave.endDate}`}
+                        </div>
+                        <div style={{ fontSize: "0.78rem", color: "#64748b", marginTop: 2 }}>
+                          {leave.leaveType === "HALF_DAY" ? "Half Day" : "Full Day"}
+                          {!isDoctorMode ? ` • ${doctorNameById(leave.doctorId)}` : ""}
+                        </div>
+                      </div>
+                      <span className={statusBadgeClass(leave.status)}>{leave.status || "PENDING"}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div style={{ fontSize: "0.85rem", color: "#64748b", textAlign: "center", padding: "12px 0" }}>
+                No leave requests submitted yet.
+              </div>
+            )}
+          </div>
         </div>
       )}
 
-      {operationMode === "View Leave by Doctor ID" && (
-        <div className={styles['form-container']}>
-          <h3>View Leaves by Doctor ID</h3>
-          <label>Doctor ID:</label>
-          <input value={viewDoctorId} onChange={(e) => setViewDoctorId(e.target.value)} disabled={!!doctorId} />
-          <button onClick={fetchLeavesByDoctorId} disabled={loading}>Fetch</button>
-          {leaves.length > 0 && (
-            <ul>
-              {leaves.map((leave) => (
-                <li key={leave.leaveId}>
-                  {`ID: ${leave.leaveId}, ${leave.startDate} to ${leave.endDate}, ${leave.leaveType === "HALF_DAY" && leave.startTime && leave.endTime ? `Time: ${leave.startTime} to ${leave.endTime}, ` : ""}Type: ${leave.leaveType}, Status: ${leave.status}`}
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
+      {operationMode !== "Create Leave" && (
+        <div className={styles.card}>
+          <div className={styles.cardHeader}>
+            <div>
+              <h3>{operationMode}</h3>
+              <p>{leaves.length} leave record{leaves.length === 1 ? "" : "s"} found</p>
+            </div>
+            <button type="button" className={styles.secondaryBtn} onClick={fetchLeaves} disabled={loading}>
+              <RefreshCw size={15} />
+              Refresh
+            </button>
+          </div>
 
-      {operationMode === "View All Leaves" && (
-        <div className={styles['all-leaves-container']}>
-          <h3>All Leaves</h3>
-          {leaves.length > 0 ? (
-            <table className={styles['leaves-table']}>
-              <thead>
-                <tr>
-                  <th>Leave ID</th>
-                  <th>Doctor ID</th>
-                  <th>Start Date</th>
-                  <th>End Date</th>
-                  <th>Start Time</th>
-                  <th>End Time</th>
-                  <th>Type</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {leaves.map((leave) => (
-                  <tr key={leave.leaveId}>
-                    <td>{leave.leaveId}</td>
-                    <td>{leave.doctorId}</td>
-                    <td>{leave.startDate}</td>
-                    <td>{leave.endDate}</td>
-                    <td>{leave.startTime || "N/A"}</td>
-                    <td>{leave.endTime || "N/A"}</td>
-                    <td>{leave.leaveType}</td>
-                    <td>{leave.status}</td>
+          {loading ? (
+            <div className={styles.emptyState}>
+              <p>Loading leave requests...</p>
+            </div>
+          ) : leaves.length > 0 ? (
+            <div className={styles.tableWrap}>
+              <table className={styles.table}>
+                <thead>
+                  <tr>
+                    <th>Leave ID</th>
+                    <th>Doctor</th>
+                    <th>Start Date</th>
+                    <th>End Date</th>
+                    <th>Type</th>
+                    <th>Status</th>
+                    {!isDoctorMode && <th>Actions</th>}
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {leaves.map((leave) => {
+                    const id = leave.leaveId ?? leave.id;
+                    return (
+                      <tr key={id}>
+                        <td style={{ fontWeight: 700, color: "#475569" }}>#{id}</td>
+                        <td style={{ fontWeight: 600 }}>{doctorNameById(leave.doctorId)}</td>
+                        <td>{leave.startDate}</td>
+                        <td>{leave.endDate}</td>
+                        <td>
+                          <span className={`${styles.badge} ${styles.badgeType}`}>
+                            {leave.leaveType === "HALF_DAY" ? "Half Day" : "Full Day"}
+                          </span>
+                        </td>
+                        <td>
+                          <span className={statusBadgeClass(leave.status)}>
+                            {leave.status || "PENDING"}
+                          </span>
+                        </td>
+                        {!isDoctorMode && (
+                          <td>
+                            {(() => {
+                              const myDoc = doctors.find(
+                                (d) =>
+                                  (d.username && d.username.toLowerCase() === username.toLowerCase()) ||
+                                  (userIdStr && String(d.userId) === String(userIdStr))
+                              );
+                              const isSelfLeave =
+                                rawRole === "DOCTOR" &&
+                                myDoc &&
+                                Number(myDoc.doctorId) === Number(leave.doctorId);
+
+                              if (isSelfLeave) {
+                                return (
+                                  <span style={{ fontSize: "0.78rem", color: "#64748b", fontWeight: 600 }}>
+                                    Admin / HR Approval Required
+                                  </span>
+                                );
+                              }
+
+                              const isPending = (leave.status || "PENDING").toUpperCase() === "PENDING";
+
+                              return (
+                                <div className={styles.actionGroup}>
+                                  {isPending && (
+                                    <>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleStatusUpdate(id, "APPROVED")}
+                                        className={`${styles.actionBtn} ${styles.btnApprove}`}
+                                      >
+                                        <CheckCircle2 size={14} /> Approve
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleStatusUpdate(id, "REJECTED")}
+                                        className={`${styles.actionBtn} ${styles.btnReject}`}
+                                      >
+                                        <XCircle size={14} /> Reject
+                                      </button>
+                                    </>
+                                  )}
+                                  {!isPending && rawRole === "DOCTOR" && (
+                                    <span style={{ fontSize: "0.78rem", color: "#64748b", fontWeight: 600 }}>
+                                      Finalized
+                                    </span>
+                                  )}
+                                  {rawRole !== "DOCTOR" && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleDelete(id)}
+                                      className={`${styles.actionBtn} ${styles.btnDelete}`}
+                                    >
+                                      <Trash2 size={14} /> Delete
+                                    </button>
+                                  )}
+                                </div>
+                              );
+                            })()}
+                          </td>
+                        )}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           ) : (
-            <p>No leaves available.</p>
+            <div className={styles.emptyState}>
+              <CalendarDays size={36} color="#94a3b8" />
+              <h4>No leave requests yet</h4>
+              <p>Switch to "Create Leave" to submit a new leave request.</p>
+            </div>
           )}
-        </div>
-      )}
-
-      {operationMode === "View Pending Leaves" && (
-        <div className={styles['all-leaves-container']}>
-          <h3>Pending Leaves</h3>
-          {leaves.length > 0 ? (
-            <table className={styles['leaves-table']}>
-              <thead>
-                <tr>
-                  <th>Leave ID</th>
-                  <th>Doctor ID</th>
-                  <th>Start Date</th>
-                  <th>End Date</th>
-                  <th>Start Time</th>
-                  <th>End Time</th>
-                  <th>Type</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {leaves.map((leave) => (
-                  <tr key={leave.leaveId}>
-                    <td>{leave.leaveId}</td>
-                    <td>{leave.doctorId}</td>
-                    <td>{leave.startDate}</td>
-                    <td>{leave.endDate}</td>
-                    <td>{leave.startTime || "N/A"}</td>
-                    <td>{leave.endTime || "N/A"}</td>
-                    <td>{leave.leaveType}</td>
-                    <td>{leave.status}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          ) : (
-            <p>No pending leaves available.</p>
-          )}
-        </div>
-      )}
-
-      {operationMode === "Update Leave Status" && (
-        <div className={styles['form-container']}>
-          <h3>Update Leave Status</h3>
-          <label>Leave ID:</label>
-          <input value={leaveId} onChange={(e) => setLeaveId(e.target.value)} />
-          <select onChange={(e) => updateLeaveStatus(e.target.value)} disabled={loading}>
-            <option value="">Select Status</option>
-            <option value="APPROVED">Approve</option>
-            <option value="REJECTED">Reject</option>
-            <option value="PENDING">Pending</option>
-          </select>
-        </div>
-      )}
-
-      {operationMode === "Delete Leave" && (
-        <div className={styles['form-container']}>
-          <h3>Delete Leave</h3>
-          <label>Leave ID:</label>
-          <input value={leaveId} onChange={(e) => setLeaveId(e.target.value)} />
-          <button onClick={deleteLeave} disabled={loading}>Delete</button>
         </div>
       )}
     </div>
   );
 };
 
-export default LeaveManagement;
+export default LeaveManagement;

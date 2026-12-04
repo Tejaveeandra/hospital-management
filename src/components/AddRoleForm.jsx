@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import api from '../api/api';
 import { Shield, Plus, CheckCircle, ShieldAlert, Trash2, Key, Users, Edit3, Lock } from 'lucide-react';
+import { showToast } from './ToastPopup';
 import styles from './AddRoleForm.module.css';
 
 const AddRoleForm = ({ onRoleAdded, onClose }) => {
@@ -11,7 +12,9 @@ const AddRoleForm = ({ onRoleAdded, onClose }) => {
   const [availablePermissionModules, setAvailablePermissionModules] = useState([]);
   const [editingRoleId, setEditingRoleId] = useState(null);
   const [loading, setLoading] = useState(false);
-  const [message, setMessage] = useState(null);
+  const setMessage = (msg) => {
+    if (msg?.text) showToast(msg.text, msg.type === 'error' ? 'error' : 'success');
+  };
 
   useEffect(() => {
     fetchRoles();
@@ -136,13 +139,6 @@ const AddRoleForm = ({ onRoleAdded, onClose }) => {
           <p className={styles.subtitle}>Configure dynamic roles and permission checkboxes stored directly in the `role_permissions` database tables</p>
         </div>
       </div>
-
-      {message && (
-        <div className={`${styles.message} ${message.type === 'success' ? styles.successMessage : styles.errorMessage}`}>
-          {message.type === 'success' ? <CheckCircle size={18} /> : <ShieldAlert size={18} />}
-          <span>{message.text}</span>
-        </div>
-      )}
 
       <form onSubmit={handleSubmit} className={styles.mainForm}>
         <div className={styles.formGrid}>

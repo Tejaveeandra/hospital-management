@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import api from "../api/api";
 import { Stethoscope, UserPlus, Search, Edit3, Trash2, ArrowLeft } from "lucide-react";
 import { showToast } from "../components/ToastPopup";
+import { hasAnyPermission } from "../utils/permissionUtils";
 import styles from "./DoctorPage.module.css";
 
 // DoctorContent component with React.memo
@@ -65,19 +66,19 @@ const DoctorContent = React.memo(({
               <div className={`${styles.inputRow} ${styles.alignEnd}`}>
                 <div className={styles.inputGroup}>
                   <label>Doctor Code / ID</label>
-                  <input 
-                    type="text" 
-                    placeholder="Enter Doctor Code / ID (e.g. DOC-101 or 101)" 
-                    value={doctorId || ""} 
-                    onChange={(e) => setDoctorId(e.target.value)} 
-                    required 
-                    disabled={loading} 
+                  <input
+                    type="text"
+                    placeholder="Enter Doctor Code / ID (e.g. DOC-101 or 101)"
+                    value={doctorId || ""}
+                    onChange={(e) => setDoctorId(e.target.value)}
+                    required
+                    disabled={loading}
                   />
                 </div>
-                <button 
-                  type="button" 
-                  className={`${styles.submitBtn} ${styles.btnNoMargin}`} 
-                  onClick={operationMode === "getById" ? fetchDoctor : handleDeleteDoctor} 
+                <button
+                  type="button"
+                  className={`${styles.submitBtn} ${styles.btnNoMargin}`}
+                  onClick={operationMode === "getById" ? fetchDoctor : handleDeleteDoctor}
                   disabled={loading}
                 >
                   {loading ? (operationMode === "getById" ? "Fetching..." : "Deleting...") : (operationMode === "getById" ? "Fetch Doctor" : "Delete Doctor")}
@@ -89,13 +90,13 @@ const DoctorContent = React.memo(({
               <div className={`${styles.inputRow} ${styles.alignEnd}`}>
                 <div className={styles.inputGroup}>
                   <label>Doctor Code / ID</label>
-                  <input 
-                    type="text" 
-                    placeholder="Enter Doctor Code / ID (e.g. DOC-101 or 101)" 
-                    value={doctorId || ""} 
-                    onChange={(e) => setDoctorId(e.target.value)} 
-                    required 
-                    disabled={loading} 
+                  <input
+                    type="text"
+                    placeholder="Enter Doctor Code / ID (e.g. DOC-101 or 101)"
+                    value={doctorId || ""}
+                    onChange={(e) => setDoctorId(e.target.value)}
+                    required
+                    disabled={loading}
                   />
                 </div>
                 <button type="button" className={`${styles.submitBtn} ${styles.btnNoMargin}`} onClick={fetchDoctor} disabled={loading}>
@@ -151,6 +152,7 @@ const DoctorContent = React.memo(({
                       <div><strong>Specialization:</strong> {createdDoctor.specialization}</div>
                       <div><strong>Contact:</strong> {createdDoctor.contact}</div>
                       <div><strong>Experience:</strong> {createdDoctor.yoe} years</div>
+                      <div><strong>Designation:</strong> {createdDoctor.designation || "JUNIOR"}</div>
                     </div>
                   </div>
                 ) : (
@@ -222,6 +224,20 @@ const DoctorContent = React.memo(({
                       <div className={styles.inputGroup}>
                         <label>Years of Experience</label>
                         <input type="number" name="yoe" placeholder="e.g. 12" value={formData.yoe} onChange={handleInputChange} required min="0" disabled={loading} />
+                      </div>
+                    </div>
+                    <div className={styles.inputRow}>
+                      <div className={styles.inputGroup}>
+                        <label>Designation (Seniority)</label>
+                        <select
+                          name="designation"
+                          value={formData.designation || "JUNIOR"}
+                          onChange={handleInputChange}
+                          disabled={loading}
+                        >
+                          <option value="JUNIOR">Junior Doctor</option>
+                          <option value="SENIOR">Senior Doctor</option>
+                        </select>
                       </div>
                     </div>
 
@@ -325,6 +341,7 @@ const DoctorContent = React.memo(({
                     <th>Specialization</th>
                     <th>Contact</th>
                     <th>Experience</th>
+                    <th>Designation</th>
                     <th>Sub-Dept ID</th>
                   </tr>
                 </thead>
@@ -337,6 +354,11 @@ const DoctorContent = React.memo(({
                       <td>{doctor.specialization}</td>
                       <td>{doctor.contact}</td>
                       <td>{doctor.yoe} yrs</td>
+                      <td>
+                        <span className={styles.deptBadge} style={doctor.designation === 'SENIOR' ? { background: '#fef3c7', color: '#92400e' } : undefined}>
+                          {doctor.designation || "JUNIOR"}
+                        </span>
+                      </td>
                       <td>
                         <span className={styles.deptBadge}>
                           {doctor.subDeptId ? `Sub-Dept #${doctor.subDeptId}` : "General"}
@@ -357,8 +379,6 @@ const DoctorContent = React.memo(({
           )}
         </div>
       )}
-
-      {message && <p className={styles['status-message']}>{message}</p>}
     </div>
   );
 });
@@ -373,6 +393,7 @@ const DoctorPage = ({ initialOperation, showHeaders = false }) => {
     specialization: "",
     contact: "",
     yoe: "",
+    designation: "JUNIOR",
     deptId: "",
     subDeptId: "",
   });
@@ -442,7 +463,8 @@ const DoctorPage = ({ initialOperation, showHeaders = false }) => {
   const [viewAllMode, setViewAllMode] = useState(true);
 
   const userRole = localStorage.getItem("role") || "ADMIN";
-  const isAdminRole = ["admin", "super-admin", "ADMIN", "SUPER_ADMIN"].includes(userRole);
+  const isAdminRole = ["admin", "super-admin", "ADMIN", "SUPER_ADMIN"].includes(userRole)
+    || hasAnyPermission("DOCTOR_CREATE", "DOCTOR_UPDATE", "DOCTOR_DELETE", "DOCTOR_WRITE", "DOCTOR_MANAGE");
 
   const fetchDepartments = useCallback(async () => {
     try {
@@ -505,7 +527,7 @@ const DoctorPage = ({ initialOperation, showHeaders = false }) => {
   }, [currentPage, totalPages, fetchAllDoctors]);
 
   const resetForm = useCallback(() => {
-    setFormData({ doctorName: "", specialization: "", contact: "", yoe: "", deptId: "", subDeptId: "" });
+    setFormData({ doctorName: "", specialization: "", contact: "", yoe: "", designation: "JUNIOR", deptId: "", subDeptId: "" });
     setDoctorId(null);
     setCreatedDoctor(null);
     setMessage("");
@@ -544,6 +566,7 @@ const DoctorPage = ({ initialOperation, showHeaders = false }) => {
           specialization: response.data.specialization,
           contact: response.data.contact,
           yoe: response.data.yoe,
+          designation: response.data.designation || "JUNIOR",
           deptId: response.data.deptId || "",
           subDeptId: response.data.subDeptId || "",
           departmentName: response.data.departmentName || "",
@@ -552,7 +575,6 @@ const DoctorPage = ({ initialOperation, showHeaders = false }) => {
           handleDeptChange(response.data.deptId);
         }
         setDoctorFetched(true);
-        setMessage("Doctor details fetched successfully");
       } else {
         setDoctorFetched(false);
         setMessage("Doctor not found");
@@ -572,7 +594,7 @@ const DoctorPage = ({ initialOperation, showHeaders = false }) => {
   const handleSubmit = useCallback(async (e) => {
     e.preventDefault();
     setLoading(true);
-    if (operationMode === "create" && !["admin", "super-admin", "ADMIN", "SUPER_ADMIN"].includes(userRole)) {
+    if (operationMode === "create" && !isAdminRole) {
       setMessage("You do not have permission to create a doctor.");
       setLoading(false);
       return;
@@ -622,7 +644,7 @@ const DoctorPage = ({ initialOperation, showHeaders = false }) => {
       setMessage("Please enter a valid Doctor ID to delete");
       return;
     }
-    if (!["admin", "super-admin", "ADMIN", "SUPER_ADMIN"].includes(userRole)) {
+    if (!isAdminRole) {
       setMessage("You do not have permission to delete a doctor.");
       return;
     }
@@ -677,7 +699,7 @@ const DoctorPage = ({ initialOperation, showHeaders = false }) => {
           </div>
 
           <div className={styles.operationCardsGrid}>
-            <div 
+            <div
               className={styles.opCard}
               onClick={() => handleOperation('viewAll')}
             >
@@ -692,7 +714,7 @@ const DoctorPage = ({ initialOperation, showHeaders = false }) => {
             </div>
 
             {isAdminRole && (
-              <div 
+              <div
                 className={styles.opCard}
                 onClick={() => handleOperation('create')}
               >
@@ -707,7 +729,7 @@ const DoctorPage = ({ initialOperation, showHeaders = false }) => {
               </div>
             )}
 
-            <div 
+            <div
               className={styles.opCard}
               onClick={() => handleOperation('getById')}
             >
@@ -721,7 +743,7 @@ const DoctorPage = ({ initialOperation, showHeaders = false }) => {
               <span className={`${styles.opCardBadge} ${styles.badgeBlue}`}>ID Lookup</span>
             </div>
 
-            <div 
+            <div
               className={styles.opCard}
               onClick={() => handleOperation('update')}
             >
@@ -736,7 +758,7 @@ const DoctorPage = ({ initialOperation, showHeaders = false }) => {
             </div>
 
             {isAdminRole && (
-              <div 
+              <div
                 className={styles.opCard}
                 onClick={() => handleOperation('delete')}
               >

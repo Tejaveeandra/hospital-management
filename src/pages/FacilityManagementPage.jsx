@@ -1,16 +1,16 @@
 import React, { useState, useEffect } from 'react';
-import { 
-  Building2, 
-  Layers, 
-  DoorOpen, 
-  Bed, 
-  PlusCircle, 
-  Tag, 
-  DollarSign, 
-  Activity, 
-  CheckCircle, 
-  Trash2, 
-  Edit3, 
+import {
+  Building2,
+  Layers,
+  DoorOpen,
+  Bed,
+  PlusCircle,
+  Tag,
+  DollarSign,
+  Activity,
+  CheckCircle,
+  Trash2,
+  Edit3,
   RefreshCw,
   Sparkles,
   ChevronRight,
@@ -20,7 +20,9 @@ import {
   Check
 } from 'lucide-react';
 import styles from './FacilityManagementPage.module.css';
-import { 
+import { showToast } from '../components/ToastPopup';
+import { hasAnyPermission } from '../utils/permissionUtils';
+import {
   getBuildings, createBuilding, deleteBuilding,
   getBlocks, createBlock, deleteBlock,
   getWards, createWard, deleteWard,
@@ -33,21 +35,22 @@ import {
 } from '../api/facilityApi';
 
 const FacilityManagementPage = ({ initialOperation, isEmbedded = false }) => {
+  const canManageFacility = hasAnyPermission('FACILITY_MANAGE', 'BED_MANAGE', 'BED_CREATE', 'BED_WRITE');
   const [activeTab, setActiveTab] = useState(initialOperation || 'buildings');
 
   // Hierarchy Data
   const [branches, setBranches] = useState([]);
   const [selectedBranchId, setSelectedBranchId] = useState('');
-  
+
   const [buildings, setBuildings] = useState([]);
   const [selectedBuildingId, setSelectedBuildingId] = useState('');
-  
+
   const [blocks, setBlocks] = useState([]);
   const [selectedBlockId, setSelectedBlockId] = useState('');
-  
+
   const [wards, setWards] = useState([]);
   const [selectedWardId, setSelectedWardId] = useState('');
-  
+
   const [rooms, setRooms] = useState([]);
   const [selectedRoomId, setSelectedRoomId] = useState('');
 
@@ -65,7 +68,7 @@ const FacilityManagementPage = ({ initialOperation, isEmbedded = false }) => {
   const [blockForm, setBlockForm] = useState({ name: '', code: '' });
   const [wardForm, setWardForm] = useState({ blockId: '', departmentId: '', wardTypeId: '', floorNumber: 1, wardName: '' });
   const [roomForm, setRoomForm] = useState({ wardId: '', roomTypeId: '', roomNumber: '', dailyRate: 1500, hasAttachedBathroom: true, hasOxygenSupply: true });
-  
+
   // Bed Forms
   const [bulkBedForm, setBulkBedForm] = useState({ roomId: '', bedTypeId: '', prefix: 'BED-', count: 4 });
   const [singleBedForm, setSingleBedForm] = useState({ roomId: '', bedTypeId: '', bedNumber: '' });
@@ -78,7 +81,9 @@ const FacilityManagementPage = ({ initialOperation, isEmbedded = false }) => {
   const [editingRateRoomId, setEditingRateRoomId] = useState(null);
   const [newRateValue, setNewRateValue] = useState('');
 
-  const [message, setMessage] = useState(null);
+  const setMessage = (msg) => {
+    if (msg?.text) showToast(msg.text, msg.type === 'error' ? 'error' : 'success');
+  };
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
@@ -160,7 +165,7 @@ const FacilityManagementPage = ({ initialOperation, isEmbedded = false }) => {
       }
 
       setDepartments(Array.isArray(depRes.data) ? depRes.data : (depRes.data?.data || []));
-      
+
       const wTypes = Array.isArray(wtRes.data) ? wtRes.data : [];
       setWardTypes(wTypes);
       if (wTypes.length > 0 && !wardForm.wardTypeId) {
@@ -170,8 +175,8 @@ const FacilityManagementPage = ({ initialOperation, isEmbedded = false }) => {
       const rTypes = Array.isArray(rtRes.data) ? rtRes.data : [];
       setRoomTypes(rTypes);
       if (rTypes.length > 0 && !roomForm.roomTypeId) {
-        setRoomForm(prev => ({ 
-          ...prev, 
+        setRoomForm(prev => ({
+          ...prev,
           roomTypeId: rTypes[0].id,
           dailyRate: rTypes[0].defaultDailyRate || 1500
         }));
@@ -290,7 +295,7 @@ const FacilityManagementPage = ({ initialOperation, isEmbedded = false }) => {
       return;
     }
     try {
-      await createBuilding({ 
+      await createBuilding({
         name: buildingForm.name,
         code: buildingForm.code,
         totalFloors: Number(buildingForm.totalFloors),
@@ -323,10 +328,10 @@ const FacilityManagementPage = ({ initialOperation, isEmbedded = false }) => {
       return;
     }
     try {
-      await createBlock({ 
+      await createBlock({
         name: blockForm.name,
         code: blockForm.code,
-        buildingId: Number(selectedBuildingId) 
+        buildingId: Number(selectedBuildingId)
       });
       setMessage({ type: 'success', text: `Wing '${blockForm.name}' added successfully!` });
       setBlockForm({ name: '', code: '' });
@@ -536,46 +541,50 @@ const FacilityManagementPage = ({ initialOperation, isEmbedded = false }) => {
         </div>
 
         {/* Tab Controls */}
+        {canManageFacility && (
         <div className={styles.tabNav}>
-          <button 
+          <button
             className={activeTab === 'buildings' ? styles.activeTab + ' ' + styles.tabBtn : styles.tabBtn}
             onClick={() => setActiveTab('buildings')}
           >
             <Building2 size={16} /> Buildings & Wings
           </button>
-          <button 
+          <button
             className={activeTab === 'wards' ? styles.activeTab + ' ' + styles.tabBtn : styles.tabBtn}
             onClick={() => setActiveTab('wards')}
           >
             <Layers size={16} /> Wards Management
           </button>
-          <button 
+          <button
             className={activeTab === 'rooms' ? styles.activeTab + ' ' + styles.tabBtn : styles.tabBtn}
             onClick={() => setActiveTab('rooms')}
           >
             <DoorOpen size={16} /> Rooms & Tariffs
           </button>
-          <button 
+          <button
             className={activeTab === 'beds' ? styles.activeTab + ' ' + styles.tabBtn : styles.tabBtn}
             onClick={() => setActiveTab('beds')}
           >
             <Bed size={16} /> Bed Inventory & Generator
           </button>
-          <button 
+          <button
             className={activeTab === 'categories' ? styles.activeTab + ' ' + styles.tabBtn : styles.tabBtn}
             onClick={() => setActiveTab('categories')}
           >
             <Tag size={16} /> Master Categories
           </button>
         </div>
+        )}
       </div>
 
-      {message && (
-        <div className={styles.banner} style={{ background: message.type === 'error' ? '#fef2f2' : '#f0fdf4', color: message.type === 'error' ? '#b91c1c' : '#15803d', border: '1px solid ' + (message.type === 'error' ? '#fca5a5' : '#86efac') }}>
-          <span>{message.text}</span>
-          <button onClick={() => setMessage(null)} style={{ border: 'none', background: 'transparent', cursor: 'pointer', fontWeight: 700 }}>✕</button>
+      {!canManageFacility ? (
+        <div className={styles.card}>
+          <p style={{ margin: 0, color: '#64748b' }}>
+            Access restricted. Facility configuration requires <code>FACILITY_MANAGE</code>, <code>BED_MANAGE</code>, or <code>BED_CREATE</code>.
+          </p>
         </div>
-      )}
+      ) : (
+      <>
 
       {/* Dynamic Campus Hierarchy Navigator Bar */}
       <div className={styles.filterCard} style={{ background: '#f8fafc', padding: '16px 20px', borderRadius: '12px', border: '1px solid #e2e8f0', marginBottom: '24px' }}>
@@ -585,7 +594,7 @@ const FacilityManagementPage = ({ initialOperation, isEmbedded = false }) => {
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px' }}>
           <div>
             <label style={{ fontSize: '0.8rem', fontWeight: 600, color: '#64748b', display: 'block', marginBottom: '4px' }}>1. Campus Branch</label>
-            <select 
+            <select
               className={styles.formSelect}
               value={selectedBranchId}
               onChange={(e) => setSelectedBranchId(e.target.value)}
@@ -600,7 +609,7 @@ const FacilityManagementPage = ({ initialOperation, isEmbedded = false }) => {
 
           <div>
             <label style={{ fontSize: '0.8rem', fontWeight: 600, color: '#64748b', display: 'block', marginBottom: '4px' }}>2. Building / Tower</label>
-            <select 
+            <select
               className={styles.formSelect}
               value={selectedBuildingId}
               onChange={(e) => setSelectedBuildingId(e.target.value)}
@@ -614,7 +623,7 @@ const FacilityManagementPage = ({ initialOperation, isEmbedded = false }) => {
 
           <div>
             <label style={{ fontSize: '0.8rem', fontWeight: 600, color: '#64748b', display: 'block', marginBottom: '4px' }}>3. Wing / Block</label>
-            <select 
+            <select
               className={styles.formSelect}
               value={selectedBlockId}
               onChange={(e) => setSelectedBlockId(e.target.value)}
@@ -628,7 +637,7 @@ const FacilityManagementPage = ({ initialOperation, isEmbedded = false }) => {
 
           <div>
             <label style={{ fontSize: '0.8rem', fontWeight: 600, color: '#64748b', display: 'block', marginBottom: '4px' }}>4. Medical Ward Unit</label>
-            <select 
+            <select
               className={styles.formSelect}
               value={selectedWardId}
               onChange={(e) => setSelectedWardId(e.target.value)}
@@ -642,7 +651,7 @@ const FacilityManagementPage = ({ initialOperation, isEmbedded = false }) => {
 
           <div>
             <label style={{ fontSize: '0.8rem', fontWeight: 600, color: '#64748b', display: 'block', marginBottom: '4px' }}>5. Room Unit</label>
-            <select 
+            <select
               className={styles.formSelect}
               value={selectedRoomId}
               onChange={(e) => setSelectedRoomId(e.target.value)}
@@ -669,9 +678,9 @@ const FacilityManagementPage = ({ initialOperation, isEmbedded = false }) => {
               <div className={styles.formGrid}>
                 <div className={styles.formGroup}>
                   <label>Building Name *</label>
-                  <input 
-                    type="text" 
-                    className={styles.formInput} 
+                  <input
+                    type="text"
+                    className={styles.formInput}
                     placeholder="e.g. Main Inpatient Tower, Trauma Center"
                     value={buildingForm.name}
                     onChange={(e) => setBuildingForm({ ...buildingForm, name: e.target.value })}
@@ -680,9 +689,9 @@ const FacilityManagementPage = ({ initialOperation, isEmbedded = false }) => {
                 </div>
                 <div className={styles.formGroup}>
                   <label>Building Code (Unique) *</label>
-                  <input 
-                    type="text" 
-                    className={styles.formInput} 
+                  <input
+                    type="text"
+                    className={styles.formInput}
                     placeholder="e.g. BLD-IPD-01"
                     value={buildingForm.code}
                     onChange={(e) => setBuildingForm({ ...buildingForm, code: e.target.value })}
@@ -691,11 +700,11 @@ const FacilityManagementPage = ({ initialOperation, isEmbedded = false }) => {
                 </div>
                 <div className={styles.formGroup}>
                   <label>Total Floors *</label>
-                  <input 
-                    type="number" 
-                    min={1} 
+                  <input
+                    type="number"
+                    min={1}
                     max={50}
-                    className={styles.formInput} 
+                    className={styles.formInput}
                     value={buildingForm.totalFloors}
                     onChange={(e) => setBuildingForm({ ...buildingForm, totalFloors: e.target.value })}
                     required
@@ -724,8 +733,8 @@ const FacilityManagementPage = ({ initialOperation, isEmbedded = false }) => {
               </thead>
               <tbody>
                 {buildings.map(b => (
-                  <tr 
-                    key={b.id} 
+                  <tr
+                    key={b.id}
                     style={{ background: String(b.id) === String(selectedBuildingId) ? '#eff6ff' : 'transparent', cursor: 'pointer' }}
                     onClick={() => setSelectedBuildingId(b.id)}
                   >
@@ -737,8 +746,8 @@ const FacilityManagementPage = ({ initialOperation, isEmbedded = false }) => {
                     <td>{b.totalFloors} Floors</td>
                     <td><span className={styles.badge} style={{ background: '#f0fdf4', color: '#16a34a' }}>{b.status}</span></td>
                     <td>
-                      <button 
-                        className={styles.btnAction} 
+                      <button
+                        className={styles.btnAction}
                         style={{ color: '#dc2626', borderColor: '#fca5a5' }}
                         onClick={(e) => { e.stopPropagation(); handleDeleteBuilding(b.id, b.name); }}
                       >
@@ -763,9 +772,9 @@ const FacilityManagementPage = ({ initialOperation, isEmbedded = false }) => {
                 <div className={styles.formGrid}>
                   <div className={styles.formGroup}>
                     <label>Wing / Block Name *</label>
-                    <input 
-                      type="text" 
-                      className={styles.formInput} 
+                    <input
+                      type="text"
+                      className={styles.formInput}
                       placeholder="e.g. East Wing - Block A"
                       value={blockForm.name}
                       onChange={(e) => setBlockForm({ ...blockForm, name: e.target.value })}
@@ -774,9 +783,9 @@ const FacilityManagementPage = ({ initialOperation, isEmbedded = false }) => {
                   </div>
                   <div className={styles.formGroup}>
                     <label>Wing Code *</label>
-                    <input 
-                      type="text" 
-                      className={styles.formInput} 
+                    <input
+                      type="text"
+                      className={styles.formInput}
                       placeholder="e.g. EW-A"
                       value={blockForm.code}
                       onChange={(e) => setBlockForm({ ...blockForm, code: e.target.value })}
@@ -801,7 +810,7 @@ const FacilityManagementPage = ({ initialOperation, isEmbedded = false }) => {
                     <tr><td colSpan={3} style={{ textAlign: 'center', padding: '20px', color: '#64748b' }}>No wings created in this building yet.</td></tr>
                   ) : (
                     blocks.map(blk => (
-                      <tr 
+                      <tr
                         key={blk.id}
                         style={{ background: String(blk.id) === String(selectedBlockId) ? '#eff6ff' : 'transparent', cursor: 'pointer' }}
                         onClick={() => setSelectedBlockId(blk.id)}
@@ -812,8 +821,8 @@ const FacilityManagementPage = ({ initialOperation, isEmbedded = false }) => {
                         </td>
                         <td><code>{blk.code}</code></td>
                         <td>
-                          <button 
-                            className={styles.btnAction} 
+                          <button
+                            className={styles.btnAction}
                             style={{ color: '#dc2626', borderColor: '#fca5a5' }}
                             onClick={(e) => { e.stopPropagation(); handleDeleteBlock(blk.id, blk.name); }}
                           >
@@ -844,7 +853,7 @@ const FacilityManagementPage = ({ initialOperation, isEmbedded = false }) => {
               <div className={styles.formGrid}>
                 <div className={styles.formGroup}>
                   <label>Target Wing / Block *</label>
-                  <select 
+                  <select
                     className={styles.formSelect}
                     value={wardForm.blockId || selectedBlockId}
                     onChange={(e) => {
@@ -862,9 +871,9 @@ const FacilityManagementPage = ({ initialOperation, isEmbedded = false }) => {
 
                 <div className={styles.formGroup}>
                   <label>Ward Name *</label>
-                  <input 
-                    type="text" 
-                    className={styles.formInput} 
+                  <input
+                    type="text"
+                    className={styles.formInput}
                     placeholder="e.g. Medical Intensive Care Unit (MICU)"
                     value={wardForm.wardName}
                     onChange={(e) => setWardForm({ ...wardForm, wardName: e.target.value })}
@@ -874,7 +883,7 @@ const FacilityManagementPage = ({ initialOperation, isEmbedded = false }) => {
 
                 <div className={styles.formGroup}>
                   <label>Ward Care Level / Type *</label>
-                  <select 
+                  <select
                     className={styles.formSelect}
                     value={wardForm.wardTypeId}
                     onChange={(e) => setWardForm({ ...wardForm, wardTypeId: e.target.value })}
@@ -891,11 +900,11 @@ const FacilityManagementPage = ({ initialOperation, isEmbedded = false }) => {
 
                 <div className={styles.formGroup}>
                   <label>Floor Number *</label>
-                  <input 
-                    type="number" 
-                    min={0} 
+                  <input
+                    type="number"
+                    min={0}
                     max={50}
-                    className={styles.formInput} 
+                    className={styles.formInput}
                     value={wardForm.floorNumber}
                     onChange={(e) => setWardForm({ ...wardForm, floorNumber: e.target.value })}
                     required
@@ -904,7 +913,7 @@ const FacilityManagementPage = ({ initialOperation, isEmbedded = false }) => {
 
                 <div className={styles.formGroup}>
                   <label>Linked Medical Department</label>
-                  <select 
+                  <select
                     className={styles.formSelect}
                     value={wardForm.departmentId}
                     onChange={(e) => setWardForm({ ...wardForm, departmentId: e.target.value })}
@@ -948,7 +957,7 @@ const FacilityManagementPage = ({ initialOperation, isEmbedded = false }) => {
                     const isCrit = wt?.criticalCare || wt?.isCriticalCare;
                     const dept = departments.find(x => String(x.departmentId || x.id) === String(w.departmentId));
                     return (
-                      <tr 
+                      <tr
                         key={w.id}
                         style={{ background: String(w.id) === String(selectedWardId) ? '#eff6ff' : 'transparent', cursor: 'pointer' }}
                         onClick={() => setSelectedWardId(w.id)}
@@ -966,8 +975,8 @@ const FacilityManagementPage = ({ initialOperation, isEmbedded = false }) => {
                         <td>{dept ? (dept.departmentName || dept.name) : <span style={{ color: '#94a3b8' }}>Multi-Disciplinary</span>}</td>
                         <td><span className={styles.badge} style={{ background: '#f0fdf4', color: '#16a34a' }}>{w.status}</span></td>
                         <td>
-                          <button 
-                            className={styles.btnAction} 
+                          <button
+                            className={styles.btnAction}
                             style={{ color: '#dc2626', borderColor: '#fca5a5' }}
                             onClick={(e) => { e.stopPropagation(); handleDeleteWard(w.id, w.wardName); }}
                           >
@@ -999,9 +1008,9 @@ const FacilityManagementPage = ({ initialOperation, isEmbedded = false }) => {
               <div className={styles.formGrid}>
                 <div className={styles.formGroup}>
                   <label>Room Number / Code *</label>
-                  <input 
-                    type="text" 
-                    className={styles.formInput} 
+                  <input
+                    type="text"
+                    className={styles.formInput}
                     placeholder="e.g. 301, ICU-01, DLX-204"
                     value={roomForm.roomNumber}
                     onChange={(e) => setRoomForm({ ...roomForm, roomNumber: e.target.value })}
@@ -1011,13 +1020,13 @@ const FacilityManagementPage = ({ initialOperation, isEmbedded = false }) => {
 
                 <div className={styles.formGroup}>
                   <label>Room Category / Type *</label>
-                  <select 
+                  <select
                     className={styles.formSelect}
                     value={roomForm.roomTypeId}
                     onChange={(e) => {
                       const rt = roomTypes.find(x => String(x.id) === e.target.value);
-                      setRoomForm({ 
-                        ...roomForm, 
+                      setRoomForm({
+                        ...roomForm,
                         roomTypeId: e.target.value,
                         dailyRate: rt ? rt.defaultDailyRate : roomForm.dailyRate
                       });
@@ -1033,11 +1042,11 @@ const FacilityManagementPage = ({ initialOperation, isEmbedded = false }) => {
 
                 <div className={styles.formGroup}>
                   <label>Daily Billing Tariff (₹ / Day) *</label>
-                  <input 
-                    type="number" 
+                  <input
+                    type="number"
                     min={0}
                     step={50}
-                    className={styles.formInput} 
+                    className={styles.formInput}
                     value={roomForm.dailyRate}
                     onChange={(e) => setRoomForm({ ...roomForm, dailyRate: e.target.value })}
                     required
@@ -1048,16 +1057,16 @@ const FacilityManagementPage = ({ initialOperation, isEmbedded = false }) => {
                   <label style={{ margin: 0 }}>Room Amenities</label>
                   <div style={{ display: 'flex', gap: '16px', marginTop: '4px' }}>
                     <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.85rem', cursor: 'pointer' }}>
-                      <input 
-                        type="checkbox" 
+                      <input
+                        type="checkbox"
                         checked={roomForm.hasAttachedBathroom}
                         onChange={(e) => setRoomForm({ ...roomForm, hasAttachedBathroom: e.target.checked })}
                       />
                       Attached Bathroom
                     </label>
                     <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.85rem', cursor: 'pointer' }}>
-                      <input 
-                        type="checkbox" 
+                      <input
+                        type="checkbox"
                         checked={roomForm.hasOxygenSupply}
                         onChange={(e) => setRoomForm({ ...roomForm, hasOxygenSupply: e.target.checked })}
                       />
@@ -1098,7 +1107,7 @@ const FacilityManagementPage = ({ initialOperation, isEmbedded = false }) => {
                     const hasO2 = Boolean(rm.hasOxygenSupply ?? rm.oxygenSupply);
 
                     return (
-                      <tr 
+                      <tr
                         key={rm.id}
                         style={{ background: String(rm.id) === String(selectedRoomId) ? '#eff6ff' : 'transparent', cursor: 'pointer' }}
                         onClick={() => setSelectedRoomId(rm.id)}
@@ -1111,15 +1120,15 @@ const FacilityManagementPage = ({ initialOperation, isEmbedded = false }) => {
                         <td>
                           {isEditing ? (
                             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }} onClick={e => e.stopPropagation()}>
-                              <input 
-                                type="number" 
-                                className={styles.formInput} 
+                              <input
+                                type="number"
+                                className={styles.formInput}
                                 style={{ width: '100px', padding: '4px 8px' }}
-                                value={newRateValue} 
-                                onChange={(e) => setNewRateValue(e.target.value)} 
+                                value={newRateValue}
+                                onChange={(e) => setNewRateValue(e.target.value)}
                               />
-                              <button 
-                                className={styles.btnAction} 
+                              <button
+                                className={styles.btnAction}
                                 style={{ background: '#2563eb', color: '#fff', border: 'none' }}
                                 onClick={() => handleSaveRate(rm.id)}
                               >
@@ -1129,8 +1138,8 @@ const FacilityManagementPage = ({ initialOperation, isEmbedded = false }) => {
                           ) : (
                             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                               <strong style={{ color: '#16a34a' }}>₹{rm.dailyRate} / day</strong>
-                              <button 
-                                className={styles.btnAction} 
+                              <button
+                                className={styles.btnAction}
                                 style={{ padding: '2px 8px', fontSize: '0.75rem' }}
                                 onClick={(e) => {
                                   e.stopPropagation();
@@ -1151,8 +1160,8 @@ const FacilityManagementPage = ({ initialOperation, isEmbedded = false }) => {
                         </td>
                         <td><span className={styles.badge} style={{ background: '#f0fdf4', color: '#16a34a' }}>{rm.status}</span></td>
                         <td>
-                          <button 
-                            className={styles.btnAction} 
+                          <button
+                            className={styles.btnAction}
                             style={{ color: '#dc2626', borderColor: '#fca5a5' }}
                             onClick={(e) => { e.stopPropagation(); handleDeleteRoom(rm.id, rm.roomNumber); }}
                           >
@@ -1200,7 +1209,7 @@ const FacilityManagementPage = ({ initialOperation, isEmbedded = false }) => {
               <form onSubmit={handleBulkCreateBeds}>
                 <div className={styles.formGroup} style={{ marginBottom: '14px' }}>
                   <label>Bed Engineering Type *</label>
-                  <select 
+                  <select
                     className={styles.formSelect}
                     value={bulkBedForm.bedTypeId}
                     onChange={(e) => setBulkBedForm({ ...bulkBedForm, bedTypeId: e.target.value })}
@@ -1217,9 +1226,9 @@ const FacilityManagementPage = ({ initialOperation, isEmbedded = false }) => {
                 <div className={styles.formGrid}>
                   <div className={styles.formGroup}>
                     <label>Prefix *</label>
-                    <input 
-                      type="text" 
-                      className={styles.formInput} 
+                    <input
+                      type="text"
+                      className={styles.formInput}
                       value={bulkBedForm.prefix}
                       onChange={(e) => setBulkBedForm({ ...bulkBedForm, prefix: e.target.value })}
                       placeholder="e.g. BED-, ICU-"
@@ -1228,10 +1237,10 @@ const FacilityManagementPage = ({ initialOperation, isEmbedded = false }) => {
                   </div>
                   <div className={styles.formGroup}>
                     <label>Count (1 - 20) *</label>
-                    <input 
-                      type="number" 
-                      className={styles.formInput} 
-                      min={1} 
+                    <input
+                      type="number"
+                      className={styles.formInput}
+                      min={1}
                       max={20}
                       value={bulkBedForm.count}
                       onChange={(e) => setBulkBedForm({ ...bulkBedForm, count: e.target.value })}
@@ -1257,9 +1266,9 @@ const FacilityManagementPage = ({ initialOperation, isEmbedded = false }) => {
               <form onSubmit={handleSingleCreateBed}>
                 <div className={styles.formGroup} style={{ marginBottom: '14px' }}>
                   <label>Bed Number / Identifier *</label>
-                  <input 
-                    type="text" 
-                    className={styles.formInput} 
+                  <input
+                    type="text"
+                    className={styles.formInput}
                     placeholder="e.g. VENT-BED-09"
                     value={singleBedForm.bedNumber}
                     onChange={(e) => setSingleBedForm({ ...singleBedForm, bedNumber: e.target.value })}
@@ -1269,7 +1278,7 @@ const FacilityManagementPage = ({ initialOperation, isEmbedded = false }) => {
 
                 <div className={styles.formGroup} style={{ marginBottom: '14px' }}>
                   <label>Bed Engineering Type *</label>
-                  <select 
+                  <select
                     className={styles.formSelect}
                     value={singleBedForm.bedTypeId}
                     onChange={(e) => setSingleBedForm({ ...singleBedForm, bedTypeId: e.target.value })}
@@ -1324,8 +1333,8 @@ const FacilityManagementPage = ({ initialOperation, isEmbedded = false }) => {
                         </td>
                         <td>{b.currentPatientName || <span style={{ color: '#94a3b8' }}>None</span>}</td>
                         <td>
-                          <button 
-                            className={styles.btnAction} 
+                          <button
+                            className={styles.btnAction}
                             style={{ color: '#dc2626', borderColor: '#fca5a5' }}
                             onClick={() => handleDeleteBed(b.id, b.bedNumber)}
                           >
@@ -1473,6 +1482,8 @@ const FacilityManagementPage = ({ initialOperation, isEmbedded = false }) => {
             </div>
           </div>
         </div>
+      )}
+      </>
       )}
     </div>
   );

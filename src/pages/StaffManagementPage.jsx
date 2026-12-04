@@ -4,23 +4,28 @@ import api from '../api/api';
 import InputBox from '../components/Form/InputBox';
 import SelectDropdown from '../components/Form/SelectDropdown';
 import { UserCog, Plus, CheckCircle, ShieldAlert, Building2 } from 'lucide-react';
+import { showToast } from '../components/ToastPopup';
+import { hasAnyPermission } from '../utils/permissionUtils';
 import styles from './ModulePages.module.css';
 
 const StaffManagementPage = () => {
+  const canOnboardStaff = hasAnyPermission('STAFF_CREATE', 'STAFF_MANAGE', 'HR_MANAGE');
   const [staffList, setStaffList] = useState([]);
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState('');
-  const [message, setMessage] = useState(null);
+  const setMessage = (msg) => {
+    if (msg?.text) showToast(msg.text, msg.type === 'error' ? 'error' : 'success');
+  };
   const [searchParams, setSearchParams] = useSearchParams();
-  const [showModal, setShowModal] = useState(searchParams.get('op') === 'create');
+  const [showModal, setShowModal] = useState(canOnboardStaff && searchParams.get('op') === 'create');
 
   useEffect(() => {
-    if (searchParams.get('op') === 'create') {
+    if (canOnboardStaff && searchParams.get('op') === 'create') {
       setShowModal(true);
     } else {
       setShowModal(false);
     }
-  }, [searchParams]);
+  }, [searchParams, canOnboardStaff]);
   const [activeTab, setActiveTab] = useState('staff');
 
   // Dynamic Dropdown & Branch Summary States
@@ -288,147 +293,142 @@ const StaffManagementPage = () => {
   return (
     <div className={styles.container}>
       {!showModal && (
-<>
-<div className={styles.pageHeader}>
-        <div>
-          <h2 className={styles.title}><UserCog size={24} color="#0284c7" /> HR Staff & Employee Roster</h2>
-          <p className={styles.subtitle}>Onboard and manage nurses, receptionists, janitors, and clinical technicians into database table public.staff.</p>
-        </div>
-        <button className="btn-primary" onClick={() => setShowModal(true)}>
-          <Plus size={18} /> Onboard Staff Member
-        </button>
-      </div>
-
-      {message && (
-        <div className={`${styles.alert} ${message.type === 'success' ? styles.alertSuccess : styles.alertError}`}>
-          {message.type === 'success' ? <CheckCircle size={18} /> : <ShieldAlert size={18} />}
-          <span>{message.text}</span>
-        </div>
-      )}
-
-      {/* Hospital Branches & Department Distribution Table */}
-      <div className={`glass-card ${styles.tableCard}`} style={{ marginBottom: '1.5rem' }}>
-        <div style={{ padding: '1rem 1.25rem', borderBottom: '1px solid rgba(226, 232, 240, 0.8)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <h3 style={{ fontSize: '1.05rem', fontWeight: 600, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '0.5rem', margin: 0 }}>
-            <Building2 size={20} color="#0284c7" /> Hospital Branches & Department Breakdown
-          </h3>
-          <span style={{ fontSize: '0.85rem', color: '#64748b' }}>Total Branches: {branchSummary.length}</span>
-        </div>
-        <table className={styles.table}>
-          <thead>
-            <tr>
-              <th>Branch Code</th>
-              <th>Hospital Branch Name</th>
-              <th>Location</th>
-              <th>Total Departments</th>
-              <th>Mapped Departments</th>
-              <th>Assigned Employees</th>
-              <th>Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {branchSummary.map((b) => {
-              const staffInBranch = staffList.filter(s => String(s.rawBranchId) === String(b.id)).length;
-              return (
-                <tr key={b.id}>
-                  <td className={styles.fontCode}>{b.code}</td>
-                  <td className={styles.fontBold}>{b.name}</td>
-                  <td>{b.location}</td>
-                  <td>
-                    <span className={styles.badgeGray} style={{ fontWeight: 600, color: '#0284c7' }}>
-                      {b.departmentCount} Departments
-                    </span>
-                  </td>
-                  <td style={{ fontSize: '0.85rem', color: '#475569' }}>
-                    {b.departmentNames}
-                  </td>
-                  <td className={styles.fontBold}>{staffInBranch} Staff Members</td>
-                  <td>
-                    <span className={styles.statusActive}>
-                      <span className="pulse-indicator" /> {b.status}
-                    </span>
-                  </td>
-                </tr>
-              );
-            })}
-            {branchSummary.length === 0 && (
-              <tr>
-                <td colSpan="7" className={styles.emptyRow}>No hospital branches found in database.</td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-
-      {activeTab === 'staff' && (
         <>
-<div className={styles.filterBar}>
-        <InputBox
-          type="search"
-          placeholder="Search staff by name, role, department, or Gov ID..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          onClear={() => setSearch('')}
-        />
-      </div>
-
-      <div className={`glass-card ${styles.tableCard}`}>
-        <table className={styles.table}>
-          <thead>
-            <tr>
-              <th>Staff Code</th>
-              <th>Employee Name & Email</th>
-              <th>Role & Department</th>
-              <th>Branch</th>
-              <th>Gov ID / PAN</th>
-              <th>Contact Phone</th>
-              <th>Qualification & Details</th>
-              <th>Base Salary</th>
-              <th>Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {filteredStaff.map((staff) => (
-              <tr key={staff.id}>
-                <td className={styles.fontCode}>{staff.code}</td>
-                <td className={styles.fontBold}>
-                  {staff.name}
-                  <span style={{ display: 'block', fontSize: '0.75rem', color: '#64748b' }}>{staff.email}</span>
-                </td>
-                <td>
-                  <span style={{ fontWeight: 600, color: '#0284c7' }}>{staff.role}</span>
-                  <span style={{ display: 'block', fontSize: '0.75rem', color: '#64748b' }}>{staff.department}</span>
-                </td>
-                <td>
-                  <span className={styles.badgeGray}>{staff.branchId}</span>
-                </td>
-                <td>
-                  <span className={styles.badgeGray}>{staff.govId}</span>
-                  <span style={{ display: 'block', fontSize: '0.75rem', color: '#64748b' }}>{staff.taxId}</span>
-                </td>
-                <td>{staff.contact}</td>
-                <td>
-                  {staff.qualification || 'N/A'}
-                  <span style={{ display: 'block', fontSize: '0.75rem', color: '#64748b' }}>{staff.gender} ({staff.employmentType})</span>
-                </td>
-                <td className={styles.fontBold}>{staff.salary}</td>
-                <td>
-                  <span className={styles.statusActive}>
-                    <span className="pulse-indicator" /> {staff.status}
-                  </span>
-                </td>
-              </tr>
-            ))}
-            {filteredStaff.length === 0 && (
-              <tr>
-                <td colSpan="9" className={styles.emptyRow}>No staff members found in database.</td>
-              </tr>
+          <div className={styles.pageHeader}>
+            <div>
+              <h2 className={styles.title}><UserCog size={24} color="#0284c7" /> HR Staff & Employee Roster</h2>
+              <p className={styles.subtitle}>Onboard and manage nurses, receptionists, janitors, and clinical technicians into database table public.staff.</p>
+            </div>
+            {canOnboardStaff && (
+              <button className="btn-primary" onClick={() => setShowModal(true)}>
+                <Plus size={18} /> Onboard Staff Member
+              </button>
             )}
-          </tbody>
-        </table>
-      </div>
-        </>
-      )}
+          </div>
+
+          {/* Hospital Branches & Department Distribution Table */}
+          <div className={`glass-card ${styles.tableCard}`} style={{ marginBottom: '1.5rem' }}>
+            <div style={{ padding: '1rem 1.25rem', borderBottom: '1px solid rgba(226, 232, 240, 0.8)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <h3 style={{ fontSize: '1.05rem', fontWeight: 600, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '0.5rem', margin: 0 }}>
+                <Building2 size={20} color="#0284c7" /> Hospital Branches & Department Breakdown
+              </h3>
+              <span style={{ fontSize: '0.85rem', color: '#64748b' }}>Total Branches: {branchSummary.length}</span>
+            </div>
+            <table className={styles.table}>
+              <thead>
+                <tr>
+                  <th>Branch Code</th>
+                  <th>Hospital Branch Name</th>
+                  <th>Location</th>
+                  <th>Total Departments</th>
+                  <th>Mapped Departments</th>
+                  <th>Assigned Employees</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {branchSummary.map((b) => {
+                  const staffInBranch = staffList.filter(s => String(s.rawBranchId) === String(b.id)).length;
+                  return (
+                    <tr key={b.id}>
+                      <td className={styles.fontCode}>{b.code}</td>
+                      <td className={styles.fontBold}>{b.name}</td>
+                      <td>{b.location}</td>
+                      <td>
+                        <span className={styles.badgeGray} style={{ fontWeight: 600, color: '#0284c7' }}>
+                          {b.departmentCount} Departments
+                        </span>
+                      </td>
+                      <td style={{ fontSize: '0.85rem', color: '#475569' }}>
+                        {b.departmentNames}
+                      </td>
+                      <td className={styles.fontBold}>{staffInBranch} Staff Members</td>
+                      <td>
+                        <span className={styles.statusActive}>
+                          <span className="pulse-indicator" /> {b.status}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+                {branchSummary.length === 0 && (
+                  <tr>
+                    <td colSpan="7" className={styles.emptyRow}>No hospital branches found in database.</td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          {activeTab === 'staff' && (
+            <>
+              <div className={styles.filterBar}>
+                <InputBox
+                  type="search"
+                  placeholder="Search staff by name, role, department, or Gov ID..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  onClear={() => setSearch('')}
+                />
+              </div>
+
+              <div className={`glass-card ${styles.tableCard}`}>
+                <table className={styles.table}>
+                  <thead>
+                    <tr>
+                      <th>Staff Code</th>
+                      <th>Employee Name & Email</th>
+                      <th>Role & Department</th>
+                      <th>Branch</th>
+                      <th>Gov ID / PAN</th>
+                      <th>Contact Phone</th>
+                      <th>Qualification & Details</th>
+                      <th>Base Salary</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredStaff.map((staff) => (
+                      <tr key={staff.id}>
+                        <td className={styles.fontCode}>{staff.code}</td>
+                        <td className={styles.fontBold}>
+                          {staff.name}
+                          <span style={{ display: 'block', fontSize: '0.75rem', color: '#64748b' }}>{staff.email}</span>
+                        </td>
+                        <td>
+                          <span style={{ fontWeight: 600, color: '#0284c7' }}>{staff.role}</span>
+                          <span style={{ display: 'block', fontSize: '0.75rem', color: '#64748b' }}>{staff.department}</span>
+                        </td>
+                        <td>
+                          <span className={styles.badgeGray}>{staff.branchId}</span>
+                        </td>
+                        <td>
+                          <span className={styles.badgeGray}>{staff.govId}</span>
+                          <span style={{ display: 'block', fontSize: '0.75rem', color: '#64748b' }}>{staff.taxId}</span>
+                        </td>
+                        <td>{staff.contact}</td>
+                        <td>
+                          {staff.qualification || 'N/A'}
+                          <span style={{ display: 'block', fontSize: '0.75rem', color: '#64748b' }}>{staff.gender} ({staff.employmentType})</span>
+                        </td>
+                        <td className={styles.fontBold}>{staff.salary}</td>
+                        <td>
+                          <span className={styles.statusActive}>
+                            <span className="pulse-indicator" /> {staff.status}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                    {filteredStaff.length === 0 && (
+                      <tr>
+                        <td colSpan="9" className={styles.emptyRow}>No staff members found in database.</td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
         </>
       )}
 

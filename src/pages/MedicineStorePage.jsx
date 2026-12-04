@@ -1,10 +1,22 @@
 import React, { useState, useEffect } from "react";
 import api from "../api/api";
 import { showToast } from "../components/ToastPopup";
+import { hasAnyPermission } from "../utils/permissionUtils";
 import styles from "./MedicineStorePage.module.css";
 
 const MedicineStorePage = ({ allowedOperations = [], initialOperation, isEmbedded = false }) => {
-  const [operationMode, setOperationMode] = useState(initialOperation || "");
+  const canAddMedicine = hasAnyPermission("PHARMACY_CREATE", "PHARMACY_WRITE", "MEDICINE_WRITE", "PHARMACY_MANAGE", "INVENTORY_MANAGE", "PHARMACY_PO_MANAGE");
+  const canUpdateMedicine = hasAnyPermission("PHARMACY_UPDATE", "PHARMACY_MANAGE", "INVENTORY_MANAGE", "PHARMACY_PO_MANAGE");
+  const canDeleteMedicine = hasAnyPermission("PHARMACY_DELETE", "PHARMACY_MANAGE", "INVENTORY_MANAGE");
+  const normalizeOp = (op) => {
+    if (!op || op === "list") return "List Medicine Store";
+    if (op === "search") return "Search Medicine";
+    if (op === "create" || op === "add") return "Add to Store";
+    if (op === "update" || op === "edit") return "Update Store Item";
+    if (op === "delete") return "Delete from Store";
+    return op;
+  };
+  const [operationMode, setOperationMode] = useState(normalizeOp(initialOperation));
   const [items, setItems] = useState([]);
   const [searchName, setSearchName] = useState("");
   const [formData, setFormData] = useState({ name: "", price: "", stockCount: "" });
@@ -26,8 +38,9 @@ const MedicineStorePage = ({ allowedOperations = [], initialOperation, isEmbedde
   });
 
   useEffect(() => {
-    if (initialOperation) setOperationMode(initialOperation);
-    if (allowedOperations?.length > 0 && !initialOperation) setOperationMode(allowedOperations[0]);
+    if (initialOperation) setOperationMode(normalizeOp(initialOperation));
+    else if (allowedOperations?.length > 0) setOperationMode(normalizeOp(allowedOperations[0]));
+    else setOperationMode("List Medicine Store");
   }, [initialOperation, allowedOperations]);
 
   useEffect(() => {
@@ -43,7 +56,6 @@ const MedicineStorePage = ({ allowedOperations = [], initialOperation, isEmbedde
       ]);
       setItems(Array.isArray(res.data) ? res.data : []);
       setAlerts(alertsRes.data || { lowStock: [], expiringSoon: [] });
-      setMessage("Store list loaded.");
     } catch (e) {
       setMessage("Error loading medicine store.");
       setItems([]);
@@ -61,7 +73,7 @@ const MedicineStorePage = ({ allowedOperations = [], initialOperation, isEmbedde
     try {
       const res = await api.get(`/api/medicine-store/name/${encodeURIComponent(searchName.trim())}`);
       setItems(res.data ? [res.data] : []);
-      setMessage(res.data ? "Found." : "Not found.");
+      if (!res.data) setMessage("Not found.");
     } catch (e) {
       setMessage("Not found or error.");
       setItems([]);
@@ -179,17 +191,46 @@ const MedicineStorePage = ({ allowedOperations = [], initialOperation, isEmbedde
 
   const showList = operationMode === "List Medicine Store" || operationMode === "View Medicine Store";
   const showSearch = operationMode === "Search Medicine" || operationMode === "Get by Name";
-  const showAdd = operationMode === "Add to Store" || operationMode === "Add Medicine";
-  const showUpdate = operationMode === "Update Store Item" || operationMode === "Edit Medicine";
-  const showDelete = operationMode === "Delete from Store" || operationMode === "Remove from Store";
+  const showAdd = canAddMedicine && (operationMode === "Add to Store" || operationMode === "Add Medicine");
+  const showUpdate = canUpdateMedicine && (operationMode === "Update Store Item" || operationMode === "Edit Medicine");
+  const showDelete = canDeleteMedicine && (operationMode === "Delete from Store" || operationMode === "Remove from Store");
 
   useEffect(() => {
     if (showList) fetchList();
   }, [operationMode]);
 
+  const visibleTabs = [
+    "List Medicine Store",
+    "Search Medicine",
+    ...(canAddMedicine ? ["Add to Store"] : []),
+    ...(canUpdateMedicine ? ["Update Store Item"] : []),
+    ...(canDeleteMedicine ? ["Delete from Store"] : []),
+  ];
+
   return (
     <div className={styles.container}>
       {!isEmbedded && <h2 className={styles.title}>Medicine Store</h2>}
+      <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", marginBottom: "16px" }}>
+        {visibleTabs.map((tab) => (
+          <button
+            key={tab}
+            type="button"
+            onClick={() => setOperationMode(tab)}
+            style={{
+              padding: "8px 14px",
+              borderRadius: "8px",
+              border: operationMode === tab ? "1px solid #2563eb" : "1px solid #cbd5e1",
+              background: operationMode === tab ? "#2563eb" : "#ffffff",
+              color: operationMode === tab ? "#ffffff" : "#334155",
+              fontWeight: 600,
+              fontSize: "0.84rem",
+              cursor: "pointer",
+            }}
+          >
+            {tab}
+          </button>
+        ))}
+      </div>
       {loading && <p className={styles.loading}>Loading...</p>}
 
       {showList && (
@@ -466,8 +507,6 @@ const MedicineStorePage = ({ allowedOperations = [], initialOperation, isEmbedde
           </div>
         </div>
       )}
-
-      {message && <p className={styles.message}>{message}</p>}
     </div>
   );
 };

@@ -64,6 +64,26 @@ const AppointmentTable = ({ appointments, user, getAppointmentCharge, onPay, pre
                   <span className={appointment.isEmergency || appointment.emergency ? styles['status-unpaid'] : styles['status-paid']}>
                     {appointment.isEmergency || appointment.emergency ? "Yes" : "No"}
                   </span>
+                  {appointment.seniorAssistanceRequested && (
+                    <div style={{ marginTop: '4px' }}>
+                      <span
+                        style={{
+                          display: 'inline-block',
+                          padding: '2px 7px',
+                          borderRadius: '999px',
+                          fontSize: '0.72rem',
+                          fontWeight: 700,
+                          background: appointment.supervisingDoctorName ? '#dcfce7' : '#fef3c7',
+                          color: appointment.supervisingDoctorName ? '#166534' : '#92400e',
+                          border: `1px solid ${appointment.supervisingDoctorName ? '#86efac' : '#fcd34d'}`,
+                        }}
+                      >
+                        {appointment.supervisingDoctorName
+                          ? `Senior Assist: ${appointment.supervisingDoctorName}`
+                          : 'Senior Assist Requested'}
+                      </span>
+                    </div>
+                  )}
                 </td>
                 <td>{appointment.isPreferredDoctor ? "Yes" : "No"}</td>
                 <td>{getAppointmentCharge(appointment)}</td>

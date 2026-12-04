@@ -2,15 +2,23 @@ import React, { useState, useEffect } from "react";
 import { useSearchParams } from "react-router-dom";
 import api from "../api/api";
 import styles from "./UserManagementPage.module.css";
-import { CheckCircle, XCircle, Users, UserPlus, ShieldCheck, ArrowLeft } from 'lucide-react';
+import { CheckCircle, XCircle, Users, UserPlus, ShieldCheck, ArrowLeft, Sliders, Package } from 'lucide-react';
 import AddUserForm from "../components/AddUserForm";
 import AddRoleForm from "../components/AddRoleForm";
+import AddonPacksManager from "../components/AddonPacksManager";
+import UserAccessOverrideModal from "../components/UserAccessOverrideModal";
+import { showToast } from "../components/ToastPopup";
+import { hasAnyPermission } from "../utils/permissionUtils";
 
 const UserManagementPage = ({ isEmbedded = false, initialOperation }) => {
+  const canCreateUser = hasAnyPermission("USER_CREATE", "USER_WRITE", "USER_MANAGE", "USERS_MANAGE");
+  const canManageRoles = hasAnyPermission("ROLE_MANAGE", "ROLES_MANAGE");
+  const canManageUsers = hasAnyPermission("USER_UPDATE", "USER_WRITE", "USER_MANAGE", "USERS_MANAGE", "ROLE_MANAGE", "ROLES_MANAGE");
   const [searchParams, setSearchParams] = useSearchParams();
   const [operationMode, setOperationMode] = useState(initialOperation || searchParams.get("op") || null);
   const [statusTab, setStatusTab] = useState("ACTIVE"); // ACTIVE, INACTIVE, ALL
   const [allUsers, setAllUsers] = useState([]);
+  const [selectedAccessUser, setSelectedAccessUser] = useState(null);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState(null);
 
@@ -62,8 +70,7 @@ const UserManagementPage = ({ isEmbedded = false, initialOperation }) => {
   };
 
   const showMessage = (msg, type) => {
-    setMessage({ text: msg, type });
-    setTimeout(() => setMessage(null), 5000);
+    if (msg) showToast(msg, type === 'error' ? 'error' : 'success');
   };
 
   const toggleUserStatus = async (userId, currentStatus) => {
@@ -88,12 +95,6 @@ const UserManagementPage = ({ isEmbedded = false, initialOperation }) => {
   return (
     <div className={`${styles.userContainer} ${isEmbedded ? styles.embeddedView : ''}`}>
       <div className={styles.rightPanel}>
-        {message && (
-          <div className={`${styles.message} ${message.type === 'success' ? styles.messageSuccess : styles.messageError}`}>
-            {message.text}
-          </div>
-        )}
-
         {/* HUB VIEW: Show Operation Cards ONLY when no operation is selected */}
         {!operationMode && (
           <div className={styles.hubWrapper}>
@@ -105,7 +106,7 @@ const UserManagementPage = ({ isEmbedded = false, initialOperation }) => {
             </div>
 
             <div className={styles.operationCardsGrid}>
-              <div 
+              <div
                 className={styles.opCard}
                 onClick={() => handleSelectOperation('viewAll')}
               >
@@ -119,33 +120,53 @@ const UserManagementPage = ({ isEmbedded = false, initialOperation }) => {
                 <span className={styles.opCardBadge}>{allUsers.length} Users</span>
               </div>
 
-              <div 
-                className={styles.opCard}
-                onClick={() => handleSelectOperation('createAdmin')}
-              >
-                <div className={styles.opCardIcon}>
-                  <UserPlus size={22} />
+              {canCreateUser && (
+                <div
+                  className={styles.opCard}
+                  onClick={() => handleSelectOperation('createAdmin')}
+                >
+                  <div className={styles.opCardIcon}>
+                    <UserPlus size={22} />
+                  </div>
+                  <div className={styles.opCardInfo}>
+                    <h4>Register Staff / Admin</h4>
+                    <p>Onboard new doctors, admins, receptionists, or staff</p>
+                  </div>
+                  <span className={`${styles.opCardBadge} ${styles.badgeGreen}`}>+ Add User</span>
                 </div>
-                <div className={styles.opCardInfo}>
-                  <h4>Register Staff / Admin</h4>
-                  <p>Onboard new doctors, admins, receptionists, or staff</p>
-                </div>
-                <span className={`${styles.opCardBadge} ${styles.badgeGreen}`}>+ Add User</span>
-              </div>
+              )}
 
-              <div 
-                className={styles.opCard}
-                onClick={() => handleSelectOperation('createRole')}
-              >
-                <div className={styles.opCardIcon}>
-                  <ShieldCheck size={22} />
+              {canManageRoles && (
+                <div
+                  className={styles.opCard}
+                  onClick={() => handleSelectOperation('createRole')}
+                >
+                  <div className={styles.opCardIcon}>
+                    <ShieldCheck size={22} />
+                  </div>
+                  <div className={styles.opCardInfo}>
+                    <h4>Create & Manage Roles</h4>
+                    <p>Configure custom hospital roles and grant RBAC permissions</p>
+                  </div>
+                  <span className={`${styles.opCardBadge} ${styles.badgePurple}`}>RBAC</span>
                 </div>
-                <div className={styles.opCardInfo}>
-                  <h4>Create & Manage Roles</h4>
-                  <p>Configure custom hospital roles and grant RBAC permissions</p>
+              )}
+
+              {(canManageRoles || canManageUsers) && (
+                <div
+                  className={styles.opCard}
+                  onClick={() => handleSelectOperation('addonPacks')}
+                >
+                  <div className={styles.opCardIcon}>
+                    <Package size={22} />
+                  </div>
+                  <div className={styles.opCardInfo}>
+                    <h4>Addon Packs (Permission Sets)</h4>
+                    <p>Create & edit reusable extra-access packs (HOD, Prescriber, Narcotics)</p>
+                  </div>
+                  <span className={`${styles.opCardBadge} ${styles.badgePurple}`}>Way 3</span>
                 </div>
-                <span className={`${styles.opCardBadge} ${styles.badgePurple}`}>RBAC</span>
-              </div>
+              )}
             </div>
           </div>
         )}
@@ -169,7 +190,7 @@ const UserManagementPage = ({ isEmbedded = false, initialOperation }) => {
                 <div className={styles.headerRow}>
                   <h3>System User Directory</h3>
                   <div className={styles.tabContainer}>
-                    <button 
+                    <button
                       className={`${styles.tabButton} ${statusTab === 'ACTIVE' ? styles.activeTabActive : ''}`}
                       onClick={() => setStatusTab('ACTIVE')}
                     >
@@ -177,7 +198,7 @@ const UserManagementPage = ({ isEmbedded = false, initialOperation }) => {
                       <span>Active Users</span>
                       <span className={`${styles.badge} ${styles.badgeActive}`}>{activeUsersCount}</span>
                     </button>
-                    <button 
+                    <button
                       className={`${styles.tabButton} ${statusTab === 'INACTIVE' ? styles.activeTabInactive : ''}`}
                       onClick={() => setStatusTab('INACTIVE')}
                     >
@@ -185,7 +206,7 @@ const UserManagementPage = ({ isEmbedded = false, initialOperation }) => {
                       <span>Inactive Users</span>
                       <span className={`${styles.badge} ${styles.badgeInactive}`}>{inactiveUsersCount}</span>
                     </button>
-                    <button 
+                    <button
                       className={`${styles.tabButton} ${statusTab === 'ALL' ? styles.activeTabAll : ''}`}
                       onClick={() => setStatusTab('ALL')}
                     >
@@ -205,8 +226,9 @@ const UserManagementPage = ({ isEmbedded = false, initialOperation }) => {
                         <th>Username</th>
                         <th>Email</th>
                         <th>Role</th>
+                        <th>Scope & Addon Packs</th>
                         <th>Status</th>
-                        <th>Actions</th>
+                        {canManageUsers && <th>Actions</th>}
                       </tr>
                     </thead>
                     <tbody>
@@ -215,36 +237,72 @@ const UserManagementPage = ({ isEmbedded = false, initialOperation }) => {
                           <td>{user.userId}</td>
                           <td>{user.username}</td>
                           <td title={user.email}>
-                            {user.email && user.email.length > 30 
-                              ? `${user.email.substring(0, 30)}...` 
+                            {user.email && user.email.length > 30
+                              ? `${user.email.substring(0, 30)}...`
                               : user.email}
                           </td>
                           <td>{user.role}</td>
+                          <td>
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', alignItems: 'center' }}>
+                              {user.departmentId && (
+                                <span style={{ fontSize: '0.72rem', background: '#f1f5f9', color: '#334155', padding: '2px 6px', borderRadius: '6px', fontWeight: 600 }}>
+                                  Dept #{user.departmentId}
+                                </span>
+                              )}
+                              {Array.isArray(user.assignedPacks) && user.assignedPacks.map((code) => (
+                                <span key={code} style={{ fontSize: '0.72rem', background: '#eef2ff', color: '#3730a3', padding: '2px 6px', borderRadius: '6px', fontWeight: 700 }}>
+                                  {code}
+                                </span>
+                              ))}
+                              {user.overrideCount > 0 && (
+                                <span style={{ fontSize: '0.72rem', background: '#fef3c7', color: '#92400e', padding: '2px 6px', borderRadius: '6px', fontWeight: 700 }}>
+                                  ±{user.overrideCount} override{user.overrideCount === 1 ? '' : 's'}
+                                </span>
+                              )}
+                              {!user.departmentId && (!user.assignedPacks || user.assignedPacks.length === 0) && !user.overrideCount && (
+                                <span style={{ fontSize: '0.76rem', color: '#94a3b8' }}>Base role only</span>
+                              )}
+                            </div>
+                          </td>
                           <td>
                             <span className={`${styles.statusBadge} ${user.active ? styles.statusActive : styles.statusInactive}`}>
                               {user.active ? <CheckCircle size={14} /> : <XCircle size={14} />}
                               {user.active ? 'Active' : 'Inactive'}
                             </span>
                           </td>
-                          <td>
-                            {user.active ? (
-                              <button 
-                                className={`${styles.actionButton} ${styles.btnDeactivate}`}
-                                onClick={() => toggleUserStatus(user.userId, user.active)}
-                                disabled={loading}
-                              >
-                                Deactivate
-                              </button>
-                            ) : (
-                              <button 
-                                className={`${styles.actionButton} ${styles.btnActivate}`}
-                                onClick={() => toggleUserStatus(user.userId, user.active)}
-                                disabled={loading}
-                              >
-                                Activate
-                              </button>
-                            )}
-                          </td>
+                          {canManageUsers && (
+                            <td>
+                              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                                <button
+                                  type="button"
+                                  className={styles.actionButton}
+                                  style={{ background: '#eef2ff', color: '#3730a3', border: '1px solid #c7d2fe', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                                  onClick={() => setSelectedAccessUser(user)}
+                                  disabled={loading}
+                                >
+                                  <Sliders size={13} />
+                                  Manage Access
+                                </button>
+                                {user.active ? (
+                                  <button
+                                    className={`${styles.actionButton} ${styles.btnDeactivate}`}
+                                    onClick={() => toggleUserStatus(user.userId, user.active)}
+                                    disabled={loading}
+                                  >
+                                    Deactivate
+                                  </button>
+                                ) : (
+                                  <button
+                                    className={`${styles.actionButton} ${styles.btnActivate}`}
+                                    onClick={() => toggleUserStatus(user.userId, user.active)}
+                                    disabled={loading}
+                                  >
+                                    Activate
+                                  </button>
+                                )}
+                              </div>
+                            </td>
+                          )}
                         </tr>
                       ))}
                     </tbody>
@@ -258,20 +316,32 @@ const UserManagementPage = ({ isEmbedded = false, initialOperation }) => {
             )}
 
             {operationMode === "createAdmin" && (
-              <AddUserForm 
-                onClose={() => handleSelectOperation(null)} 
-                onUserAdded={() => fetchAllUsers()} 
+              <AddUserForm
+                onClose={() => handleSelectOperation(null)}
+                onUserAdded={() => fetchAllUsers()}
               />
             )}
 
             {(operationMode === "createRole" || operationMode === "manageRoles") && (
-              <AddRoleForm 
-                onClose={() => handleSelectOperation(null)} 
+              <AddRoleForm
+                onClose={() => handleSelectOperation(null)}
               />
+            )}
+
+            {operationMode === "addonPacks" && (
+              <AddonPacksManager />
             )}
           </div>
         )}
       </div>
+
+      {selectedAccessUser && (
+        <UserAccessOverrideModal
+          user={selectedAccessUser}
+          onClose={() => setSelectedAccessUser(null)}
+          onUpdated={fetchAllUsers}
+        />
+      )}
     </div>
   );
 };

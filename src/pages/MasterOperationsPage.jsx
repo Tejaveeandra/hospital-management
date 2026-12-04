@@ -3,9 +3,11 @@ import * as generatedApi from '../api/generatedApi';
 import * as facilityApi from '../api/facilityApi';
 import * as clinicalApi from '../api/clinicalApi';
 import * as financeApi from '../api/financeApi';
+import { hasAnyPermission } from '../utils/permissionUtils';
 import styles from './ModulePages.module.css';
 
 const MasterOperationsPage = () => {
+  const isSuperAdminAccess = hasAnyPermission('ALL_PRIVILEGES', '*');
   const [selectedApi, setSelectedApi] = useState('');
   const [params, setParams] = useState([]);
   const [formData, setFormData] = useState({});
@@ -22,9 +24,9 @@ const MasterOperationsPage = () => {
 
   useEffect(() => {
     // Preload basic lookup tables for dropdowns
-    facilityApi.getPatients().then(res => setPatients(res.data)).catch(() => {});
-    generatedApi.filterDoctors({}).then(res => setDoctors(res.data)).catch(() => {});
-    facilityApi.getBranches().then(res => setBranches(res.data)).catch(() => {});
+    facilityApi.getPatients().then(res => setPatients(res.data)).catch(() => { });
+    generatedApi.filterDoctors({}).then(res => setDoctors(res.data)).catch(() => { });
+    facilityApi.getBranches().then(res => setBranches(res.data)).catch(() => { });
   }, []);
 
   useEffect(() => {
@@ -55,7 +57,7 @@ const MasterOperationsPage = () => {
     try {
       const args = params.map(p => {
         if (p === 'data' || p === 'result') {
-          try { return JSON.parse(formData[p] || '{}'); } catch(e) { return formData[p]; }
+          try { return JSON.parse(formData[p] || '{}'); } catch (e) { return formData[p]; }
         }
         return formData[p] || '';
       });
@@ -70,9 +72,20 @@ const MasterOperationsPage = () => {
 
   const renderInputForParam = (paramName) => {
     const isJson = paramName === 'data' || paramName === 'result';
-    
+
     // Smart Dropdown: Patient
     if (paramName.toLowerCase().includes('uhid') || paramName === 'patientId') {
+      if (!isSuperAdminAccess) {
+        return (
+          <div className={styles.pageContainer}>
+            <h2>Master API Form Builder</h2>
+            <div className={styles.formCard}>
+              <p style={{ margin: 0, color: '#64748b' }}>Access denied. Super Admin privileges are required to use Master API Operations.</p>
+            </div>
+          </div>
+        );
+      }
+
       return (
         <select value={formData[paramName] || ''} onChange={e => handleInputChange(paramName, e.target.value)} required className={styles.formInput}>
           <option value="">-- Select Patient --</option>
@@ -82,6 +95,17 @@ const MasterOperationsPage = () => {
     }
     // Smart Dropdown: Doctor
     if (paramName.toLowerCase().includes('doctorid') || paramName === 'doctorCode') {
+      if (!isSuperAdminAccess) {
+        return (
+          <div className={styles.pageContainer}>
+            <h2>Master API Form Builder</h2>
+            <div className={styles.formCard}>
+              <p style={{ margin: 0, color: '#64748b' }}>Access denied. Super Admin privileges are required to use Master API Operations.</p>
+            </div>
+          </div>
+        );
+      }
+
       return (
         <select value={formData[paramName] || ''} onChange={e => handleInputChange(paramName, e.target.value)} required className={styles.formInput}>
           <option value="">-- Select Doctor --</option>
@@ -91,6 +115,17 @@ const MasterOperationsPage = () => {
     }
     // Smart Dropdown: Branch
     if (paramName.toLowerCase().includes('branchid')) {
+      if (!isSuperAdminAccess) {
+        return (
+          <div className={styles.pageContainer}>
+            <h2>Master API Form Builder</h2>
+            <div className={styles.formCard}>
+              <p style={{ margin: 0, color: '#64748b' }}>Access denied. Super Admin privileges are required to use Master API Operations.</p>
+            </div>
+          </div>
+        );
+      }
+
       return (
         <select value={formData[paramName] || ''} onChange={e => handleInputChange(paramName, e.target.value)} required className={styles.formInput}>
           <option value="">-- Select Branch --</option>
@@ -102,39 +137,50 @@ const MasterOperationsPage = () => {
     if (isJson) {
       return <textarea value={formData[paramName] || ''} onChange={e => handleInputChange(paramName, e.target.value)} className={styles.formInput} placeholder="{}" rows="4" required />;
     }
-    
+
     return <input type="text" value={formData[paramName] || ''} onChange={e => handleInputChange(paramName, e.target.value)} className={styles.formInput} required />;
   };
+
+  if (!isSuperAdminAccess) {
+    return (
+      <div className={styles.pageContainer}>
+        <h2>Master API Form Builder</h2>
+        <div className={styles.formCard}>
+          <p style={{ margin: 0, color: '#64748b' }}>Access denied. Super Admin privileges are required to use Master API Operations.</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className={styles.pageContainer}>
       <h2>Master API Form Builder (All 196 Endpoints)</h2>
-      
-      <div className={styles.formCard} style={{marginBottom: '20px'}}>
-        <label style={{fontWeight: 'bold'}}>Select API Endpoint to Generate Form:</label>
-        <select value={selectedApi} onChange={e => setSelectedApi(e.target.value)} className={styles.formInput} style={{marginTop: '10px'}}>
+
+      <div className={styles.formCard} style={{ marginBottom: '20px' }}>
+        <label style={{ fontWeight: 'bold' }}>Select API Endpoint to Generate Form:</label>
+        <select value={selectedApi} onChange={e => setSelectedApi(e.target.value)} className={styles.formInput} style={{ marginTop: '10px' }}>
           <option value="">-- Choose API --</option>
           {apiNames.map(name => <option key={name} value={name}>{name}</option>)}
         </select>
       </div>
 
       {selectedApi && (
-        <div className={styles.formCard} style={{marginBottom: '20px'}}>
-          <h3 style={{color: 'var(--primary-color)'}}>Execute: {selectedApi}()</h3>
-          <form onSubmit={executeApi} style={{display: 'flex', flexDirection: 'column', gap: '15px'}}>
-            {params.length === 0 && <p style={{color: '#64748b'}}>No parameters required. Just click execute.</p>}
-            
+        <div className={styles.formCard} style={{ marginBottom: '20px' }}>
+          <h3 style={{ color: 'var(--primary-color)' }}>Execute: {selectedApi}()</h3>
+          <form onSubmit={executeApi} style={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>
+            {params.length === 0 && <p style={{ color: '#64748b' }}>No parameters required. Just click execute.</p>}
+
             {params.map(p => (
               <div key={p}>
-                <label style={{display: 'block', marginBottom: '5px', fontWeight: '500'}}>
-                  Argument: <span style={{color: '#0ea5e9'}}>{p}</span>
-                  {(p === 'data' || p === 'result') && <span style={{fontSize: '0.8rem', color: '#64748b'}}> (Enter Valid JSON)</span>}
+                <label style={{ display: 'block', marginBottom: '5px', fontWeight: '500' }}>
+                  Argument: <span style={{ color: '#0ea5e9' }}>{p}</span>
+                  {(p === 'data' || p === 'result') && <span style={{ fontSize: '0.8rem', color: '#64748b' }}> (Enter Valid JSON)</span>}
                 </label>
                 {renderInputForParam(p)}
               </div>
             ))}
-            
-            <button type="submit" className={styles.submitBtn} disabled={loading} style={{alignSelf: 'flex-start'}}>
+
+            <button type="submit" className={styles.submitBtn} disabled={loading} style={{ alignSelf: 'flex-start' }}>
               {loading ? 'Sending Request...' : 'Trigger API'}
             </button>
           </form>
@@ -144,7 +190,7 @@ const MasterOperationsPage = () => {
       {response && (
         <div style={{ background: '#1e293b', color: '#a5b4fc', padding: '15px', borderRadius: '8px', overflowX: 'auto', fontFamily: 'monospace' }}>
           <strong>API Response:</strong>
-          <pre style={{marginTop: '10px', whiteSpace: 'pre-wrap'}}>{response}</pre>
+          <pre style={{ marginTop: '10px', whiteSpace: 'pre-wrap' }}>{response}</pre>
         </div>
       )}
     </div>

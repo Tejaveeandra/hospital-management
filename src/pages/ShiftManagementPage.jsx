@@ -2,13 +2,17 @@ import React, { useState, useEffect, useMemo } from 'react';
 import api from '../api/api';
 import SelectDropdown from '../components/Form/SelectDropdown';
 import DatePicker from '../components/Form/DatePicker';
-import { 
-  Clock, Calendar, CheckCircle, AlertCircle, Trash2, 
+import {
+  Clock, Calendar, CheckCircle, AlertCircle, Trash2,
   Stethoscope, Users, Building, Search, RefreshCw, UserCheck, MapPin, Filter
 } from 'lucide-react';
+import { showToast } from '../components/ToastPopup';
+import { hasAnyPermission } from '../utils/permissionUtils';
 import styles from './ModulePages.module.css';
 
 const ShiftManagementPage = () => {
+  const canManageShifts = hasAnyPermission('SHIFT_MANAGE', 'HR_MANAGE');
+  const canReadStaff = canManageShifts || hasAnyPermission('STAFF_READ');
   // Main data collections
   const [shifts, setShifts] = useState([]);
   const [doctors, setDoctors] = useState([]);
@@ -16,7 +20,9 @@ const ShiftManagementPage = () => {
   const [departments, setDepartments] = useState([]);
   const [loading, setLoading] = useState(false);
   const [fetchingData, setFetchingData] = useState(false);
-  const [message, setMessage] = useState(null);
+  const setMessage = (msg) => {
+    if (msg?.text) showToast(msg.text, msg.type === 'error' ? 'error' : 'success');
+  };
 
   // Flexible Filter criteria for personnel assignment
   const [selectedPersonnelType, setSelectedPersonnelType] = useState('ALL'); // 'ALL' | 'DOCTOR' | 'STAFF'
@@ -56,7 +62,7 @@ const ShiftManagementPage = () => {
 
   const loadAllMasterData = async () => {
     setFetchingData(true);
-    
+
     // 1. Fetch Doctors (with fallback)
     try {
       let docRes = null;
@@ -73,15 +79,17 @@ const ShiftManagementPage = () => {
       setDoctors([]);
     }
 
-    // 2. Fetch Staff Members
-    try {
-      const staffRes = await api.get('/api/hr/staff');
-      if (staffRes && Array.isArray(staffRes.data)) {
-        setStaffList(staffRes.data);
+    // 2. Fetch Staff Members (only when permitted)
+    if (canReadStaff) {
+      try {
+        const staffRes = await api.get('/api/hr/staff');
+        if (staffRes && Array.isArray(staffRes.data)) {
+          setStaffList(staffRes.data);
+        }
+      } catch (e) {
+        console.error("Error loading staff", e);
+        setStaffList([]);
       }
-    } catch (e) {
-      console.error("Error loading staff", e);
-      setStaffList([]);
     }
 
     // 3. Fetch Departments
@@ -234,9 +242,9 @@ const ShiftManagementPage = () => {
       };
 
       await api.post('/api/hr/shifts/allocations', payload);
-      setMessage({ 
-        text: `Shift successfully assigned to ${rawName} (${payload.shiftType})!`, 
-        type: 'success' 
+      setMessage({
+        text: `Shift successfully assigned to ${rawName} (${payload.shiftType})!`,
+        type: 'success'
       });
 
       setFormData(prev => ({
@@ -261,8 +269,8 @@ const ShiftManagementPage = () => {
       setMessage({ text: 'Shift allocation removed successfully.', type: 'success' });
       fetchAllocations();
     } catch (e) {
-      setShifts(prev => prev.filter(s => s.id !== id));
-      setMessage({ text: 'Shift allocation removed.', type: 'success' });
+      const errMsg = e.response?.data?.message || 'Error removing shift allocation.';
+      setMessage({ text: errMsg, type: 'error' });
     } finally {
       setLoading(false);
       setTimeout(() => setMessage(null), 4000);
@@ -306,7 +314,7 @@ const ShiftManagementPage = () => {
             Assign and manage clinical duties by Department with full flexibility for Doctors and Staff members
           </p>
         </div>
-        <button 
+        <button
           onClick={() => { fetchAllocations(); loadAllMasterData(); }}
           className="btn-outline"
           disabled={fetchingData || loading}
@@ -317,170 +325,165 @@ const ShiftManagementPage = () => {
         </button>
       </div>
 
-      {message && (
-        <div className={`${styles.alert} ${message.type === 'success' ? styles.alertSuccess : styles.alertError}`}>
-          {message.type === 'success' ? <CheckCircle size={18} /> : <AlertCircle size={18} />}
-          <span>{message.text}</span>
-        </div>
-      )}
-
-      <div className={styles.gridTwo}>
+      <div className={canManageShifts ? styles.gridTwo : undefined}>
         {/* Left Card: Assignment Form with Department & Personnel Filter */}
-        <div className={`glass-card ${styles.cardPadded}`}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-            <h3 className={styles.sectionHeading} style={{ margin: 0 }}>Assign New Shift Schedule</h3>
-            <span style={{ fontSize: '0.8rem', background: '#f1f5f9', padding: '4px 8px', borderRadius: '6px', color: '#475569', fontWeight: 600 }}>
-              {filteredPersonnelOptions.length} Eligible Available
-            </span>
-          </div>
-
-          {/* Step 1: Flexibility Toggle (Personnel Category) */}
-          <div style={{ marginBottom: '16px' }}>
-            <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: '#475569', marginBottom: '6px' }}>
-              Personnel Category *
-            </label>
-            <div style={{ display: 'flex', gap: '8px' }}>
-              <button
-                type="button"
-                onClick={() => setSelectedPersonnelType('ALL')}
-                style={{
-                  flex: 1,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '6px',
-                  padding: '8px 12px',
-                  borderRadius: '8px',
-                  border: selectedPersonnelType === 'ALL' ? '2px solid #0284c7' : '1px solid #cbd5e1',
-                  background: selectedPersonnelType === 'ALL' ? '#f0f9ff' : '#ffffff',
-                  color: selectedPersonnelType === 'ALL' ? '#0284c7' : '#64748b',
-                  fontWeight: 600,
-                  fontSize: '0.85rem',
-                  cursor: 'pointer'
-                }}
-              >
-                <Users size={16} /> Both (All)
-              </button>
-              <button
-                type="button"
-                onClick={() => setSelectedPersonnelType('DOCTOR')}
-                style={{
-                  flex: 1,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '6px',
-                  padding: '8px 12px',
-                  borderRadius: '8px',
-                  border: selectedPersonnelType === 'DOCTOR' ? '2px solid #2563eb' : '1px solid #cbd5e1',
-                  background: selectedPersonnelType === 'DOCTOR' ? '#eff6ff' : '#ffffff',
-                  color: selectedPersonnelType === 'DOCTOR' ? '#2563eb' : '#64748b',
-                  fontWeight: 600,
-                  fontSize: '0.85rem',
-                  cursor: 'pointer'
-                }}
-              >
-                <Stethoscope size={16} /> Doctors Only
-              </button>
-              <button
-                type="button"
-                onClick={() => setSelectedPersonnelType('STAFF')}
-                style={{
-                  flex: 1,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '6px',
-                  padding: '8px 12px',
-                  borderRadius: '8px',
-                  border: selectedPersonnelType === 'STAFF' ? '2px solid #059669' : '1px solid #cbd5e1',
-                  background: selectedPersonnelType === 'STAFF' ? '#ecfdf5' : '#ffffff',
-                  color: selectedPersonnelType === 'STAFF' ? '#059669' : '#64748b',
-                  fontWeight: 600,
-                  fontSize: '0.85rem',
-                  cursor: 'pointer'
-                }}
-              >
-                <UserCheck size={16} /> Staff Only
-              </button>
+        {canManageShifts && (
+          <div className={`glass-card ${styles.cardPadded}`}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+              <h3 className={styles.sectionHeading} style={{ margin: 0 }}>Assign New Shift Schedule</h3>
+              <span style={{ fontSize: '0.8rem', background: '#f1f5f9', padding: '4px 8px', borderRadius: '6px', color: '#475569', fontWeight: 600 }}>
+                {filteredPersonnelOptions.length} Eligible Available
+              </span>
             </div>
-          </div>
 
-          {/* Step 2: Department Selection */}
-          <div style={{ marginBottom: '16px' }}>
-            <SelectDropdown
-              label="Filter by Hospital Department"
-              icon={Building}
-              value={selectedDeptId}
-              onChange={e => setSelectedDeptId(e.target.value)}
-              options={departmentOptions}
-              placeholder="Select Department"
-            />
-          </div>
+            {/* Step 1: Flexibility Toggle (Personnel Category) */}
+            <div style={{ marginBottom: '16px' }}>
+              <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: '#475569', marginBottom: '6px' }}>
+                Personnel Category *
+              </label>
+              <div style={{ display: 'flex', gap: '8px' }}>
+                <button
+                  type="button"
+                  onClick={() => setSelectedPersonnelType('ALL')}
+                  style={{
+                    flex: 1,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '6px',
+                    padding: '8px 12px',
+                    borderRadius: '8px',
+                    border: selectedPersonnelType === 'ALL' ? '2px solid #0284c7' : '1px solid #cbd5e1',
+                    background: selectedPersonnelType === 'ALL' ? '#f0f9ff' : '#ffffff',
+                    color: selectedPersonnelType === 'ALL' ? '#0284c7' : '#64748b',
+                    fontWeight: 600,
+                    fontSize: '0.85rem',
+                    cursor: 'pointer'
+                  }}
+                >
+                  <Users size={16} /> Both (All)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedPersonnelType('DOCTOR')}
+                  style={{
+                    flex: 1,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '6px',
+                    padding: '8px 12px',
+                    borderRadius: '8px',
+                    border: selectedPersonnelType === 'DOCTOR' ? '2px solid #2563eb' : '1px solid #cbd5e1',
+                    background: selectedPersonnelType === 'DOCTOR' ? '#eff6ff' : '#ffffff',
+                    color: selectedPersonnelType === 'DOCTOR' ? '#2563eb' : '#64748b',
+                    fontWeight: 600,
+                    fontSize: '0.85rem',
+                    cursor: 'pointer'
+                  }}
+                >
+                  <Stethoscope size={16} /> Doctors Only
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedPersonnelType('STAFF')}
+                  style={{
+                    flex: 1,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '6px',
+                    padding: '8px 12px',
+                    borderRadius: '8px',
+                    border: selectedPersonnelType === 'STAFF' ? '2px solid #059669' : '1px solid #cbd5e1',
+                    background: selectedPersonnelType === 'STAFF' ? '#ecfdf5' : '#ffffff',
+                    color: selectedPersonnelType === 'STAFF' ? '#059669' : '#64748b',
+                    fontWeight: 600,
+                    fontSize: '0.85rem',
+                    cursor: 'pointer'
+                  }}
+                >
+                  <UserCheck size={16} /> Staff Only
+                </button>
+              </div>
+            </div>
 
-          <form onSubmit={handleAssignShift}>
-            {/* Step 3: Member selection based on Dept & Type */}
-            <SelectDropdown
-              label="Select Doctor / Staff Member *"
-              required
-              icon={selectedPersonnelType === 'DOCTOR' ? Stethoscope : Users}
-              value={formData.staffName}
-              onChange={handlePersonnelSelect}
-              options={filteredPersonnelOptions.map(p => ({ label: p.label, value: p.value }))}
-              placeholder={filteredPersonnelOptions.length > 0 ? "-- Choose Doctor or Staff Member --" : "No candidates found for selected department"}
-            />
-
-            {/* Shift Window */}
-            <SelectDropdown
-              label="Shift Allocation Window *"
-              value={formData.shiftType}
-              onChange={e => setFormData({ ...formData, shiftType: e.target.value })}
-              options={[
-                "MORNING (08:00 - 16:00)", 
-                "EVENING (16:00 - 00:00)", 
-                "NIGHT (23:00 - 07:00)", 
-                "DAY (09:00 - 17:00)",
-                "ON-CALL (Emergency / 24hr)"
-              ]}
-            />
-
-            {/* Shift Date */}
-            <DatePicker
-              label="Shift Date *"
-              required
-              value={formData.shiftDate}
-              onChange={e => setFormData({ ...formData, shiftDate: e.target.value })}
-            />
-
-            {/* Assigned Ward / Location */}
+            {/* Step 2: Department Selection */}
             <div style={{ marginBottom: '16px' }}>
               <SelectDropdown
-                label="Assigned Ward / Clinical Room *"
-                icon={MapPin}
-                value={formData.assignedWard}
-                onChange={e => setFormData({ ...formData, assignedWard: e.target.value })}
-                options={[
-                  "OPD-01 (General)", 
-                  "OPD-02 (Specialty)", 
-                  "Emergency Ward", 
-                  "ICU-101 (Intensive Care)", 
-                  "ICU-102 (Cardiac)", 
-                  "CCU-01 (Coronary Care)",
-                  "Surgery Block A", 
-                  "Radiology Lab", 
-                  "Pediatrics Ward", 
-                  "Orthopedic Clinic", 
-                  "Front Desk & Registration",
-                  "General Inpatient Ward"
-                ]}
+                label="Filter by Hospital Department"
+                icon={Building}
+                value={selectedDeptId}
+                onChange={e => setSelectedDeptId(e.target.value)}
+                options={departmentOptions}
+                placeholder="Select Department"
               />
             </div>
 
-            <button type="submit" disabled={loading} className={`btn-primary ${styles.fullWidthBtn}`}>
-              <Calendar size={18} /> {loading ? 'Saving Schedule...' : 'Confirm Shift Assignment'}
-            </button>
-          </form>
-        </div>
+            <form onSubmit={handleAssignShift}>
+              {/* Step 3: Member selection based on Dept & Type */}
+              <SelectDropdown
+                label="Select Doctor / Staff Member *"
+                required
+                icon={selectedPersonnelType === 'DOCTOR' ? Stethoscope : Users}
+                value={formData.staffName}
+                onChange={handlePersonnelSelect}
+                options={filteredPersonnelOptions.map(p => ({ label: p.label, value: p.value }))}
+                placeholder={filteredPersonnelOptions.length > 0 ? "-- Choose Doctor or Staff Member --" : "No candidates found for selected department"}
+              />
+
+              {/* Shift Window */}
+              <SelectDropdown
+                label="Shift Allocation Window *"
+                value={formData.shiftType}
+                onChange={e => setFormData({ ...formData, shiftType: e.target.value })}
+                options={[
+                  "MORNING (08:00 - 16:00)",
+                  "EVENING (16:00 - 00:00)",
+                  "NIGHT (23:00 - 07:00)",
+                  "DAY (09:00 - 17:00)",
+                  "ON-CALL (Emergency / 24hr)"
+                ]}
+              />
+
+              {/* Shift Date */}
+              <DatePicker
+                label="Shift Date *"
+                required
+                value={formData.shiftDate}
+                onChange={e => setFormData({ ...formData, shiftDate: e.target.value })}
+              />
+
+              {/* Assigned Ward / Location */}
+              <div style={{ marginBottom: '16px' }}>
+                <SelectDropdown
+                  label="Assigned Ward / Clinical Room *"
+                  icon={MapPin}
+                  value={formData.assignedWard}
+                  onChange={e => setFormData({ ...formData, assignedWard: e.target.value })}
+                  options={[
+                    "OPD-01 (General)",
+                    "OPD-02 (Specialty)",
+                    "Emergency Ward",
+                    "ICU-101 (Intensive Care)",
+                    "ICU-102 (Cardiac)",
+                    "CCU-01 (Coronary Care)",
+                    "Surgery Block A",
+                    "Radiology Lab",
+                    "Pediatrics Ward",
+                    "Orthopedic Clinic",
+                    "Front Desk & Registration",
+                    "General Inpatient Ward"
+                  ]}
+                />
+              </div>
+
+              <button type="submit" disabled={loading} className={`btn-primary ${styles.fullWidthBtn}`}>
+                <Calendar size={18} /> {loading ? 'Saving Schedule...' : 'Confirm Shift Assignment'}
+              </button>
+            </form>
+          </div>
+        )}
 
         {/* Right Card: Current Allocations Grid with Search & Filters */}
         <div className={`glass-card ${styles.cardPadded}`}>
@@ -572,7 +575,7 @@ const ShiftManagementPage = () => {
                     <th>Shift Window</th>
                     <th>Assigned Ward</th>
                     <th>Date</th>
-                    <th style={{ textAlign: 'center' }}>Action</th>
+                    {canManageShifts && <th style={{ textAlign: 'center' }}>Action</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -585,7 +588,7 @@ const ShiftManagementPage = () => {
                         </td>
                         <td>
                           {isDoc ? (
-                            <span style={{ 
+                            <span style={{
                               display: 'inline-flex', alignItems: 'center', gap: '4px',
                               padding: '2px 8px', borderRadius: '12px', fontSize: '0.75rem', fontWeight: 600,
                               background: '#eff6ff', color: '#1d4ed8', border: '1px solid #bfdbfe'
@@ -593,7 +596,7 @@ const ShiftManagementPage = () => {
                               <Stethoscope size={12} /> Doctor
                             </span>
                           ) : (
-                            <span style={{ 
+                            <span style={{
                               display: 'inline-flex', alignItems: 'center', gap: '4px',
                               padding: '2px 8px', borderRadius: '12px', fontSize: '0.75rem', fontWeight: 600,
                               background: '#ecfdf5', color: '#047857', border: '1px solid #a7f3d0'
@@ -615,18 +618,20 @@ const ShiftManagementPage = () => {
                         <td style={{ fontSize: '0.85rem', color: '#64748b', whiteSpace: 'nowrap' }}>
                           {s.shiftDate || s.date}
                         </td>
-                        <td style={{ textAlign: 'center' }}>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteShift(s.id)}
-                            className={styles.deleteIconBtn}
-                            title="Remove Shift Schedule"
-                            disabled={loading}
-                            style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '6px' }}
-                          >
-                            <Trash2 size={16} color="#ef4444" />
-                          </button>
-                        </td>
+                        {canManageShifts && (
+                          <td style={{ textAlign: 'center' }}>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteShift(s.id)}
+                              className={styles.deleteIconBtn}
+                              title="Remove Shift Schedule"
+                              disabled={loading}
+                              style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '6px' }}
+                            >
+                              <Trash2 size={16} color="#ef4444" />
+                            </button>
+                          </td>
+                        )}
                       </tr>
                     );
                   })}

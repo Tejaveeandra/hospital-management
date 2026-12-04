@@ -1,112 +1,75 @@
-﻿import React, { useState, useEffect } from 'react';
-import axios from 'axios';
+import React, { useState } from 'react';
+import { Shield, Package } from 'lucide-react';
+import AddRoleForm from '../components/AddRoleForm';
+import AddonPacksManager from '../components/AddonPacksManager';
 import styles from './ModulePages.module.css';
 
-const api = axios.create({
-  baseURL: 'http://localhost:8080/api/v1',
-  headers: {
-    'Content-Type': 'application/json'
-  }
-});
-api.interceptors.request.use(config => {
-  const token = localStorage.getItem('token');
-  if (token) config.headers['Authorization'] = 'Bearer ' + token;
-  return config;
-});
-
+/**
+ * System Roles & Reusable Addon Packs Console (/admin/roles)
+ * Tab 1: Base Roles (roles + role_permissions tables)
+ * Tab 2: Reusable Addon Packs / Permission Sets (permission_sets + permission_set_permissions tables)
+ */
 const RoleManagementPage = () => {
-  const [roles, setRoles] = useState([]);
-  const [name, setName] = useState('');
-  const [description, setDescription] = useState('');
-  const [isSystemRole, setIsSystemRole] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
-
-  const fetchRoles = async () => {
-    try {
-      const response = await api.get('/users/roles');
-      setRoles(response.data);
-    } catch (err) {
-      console.error(err);
-    }
-  };
-
-  useEffect(() => {
-    fetchRoles();
-  }, []);
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setLoading(true);
-    setError('');
-    try {
-      await api.post('/users/roles', { name, description, isSystemRole });
-      setName('');
-      setDescription('');
-      setIsSystemRole(false);
-      fetchRoles();
-    } catch (err) {
-      setError('Failed to create role');
-    } finally {
-      setLoading(false);
-    }
-  };
+  const [activeTab, setActiveTab] = useState('roles');
 
   return (
     <div className={styles.pageContainer}>
-      <h2>System Role Management</h2>
-      
-      {error && <div style={{color: 'red', marginBottom: '1rem'}}>{error}</div>}
-      
-      <div className={styles.formCard} style={{marginBottom: '2rem'}}>
-        <h3>Create New Role</h3>
-        <form onSubmit={handleSubmit} style={{display: 'flex', gap: '1rem', alignItems: 'flex-end', flexWrap: 'wrap'}}>
-          <div>
-            <label>Role Name (e.g. NURSE):</label>
-            <input type="text" value={name} onChange={e => setName(e.target.value)} required className={styles.formInput} />
-          </div>
-          <div>
-            <label>Description:</label>
-            <input type="text" value={description} onChange={e => setDescription(e.target.value)} required className={styles.formInput} />
-          </div>
-          <div style={{display: 'flex', alignItems: 'center', gap: '0.5rem', paddingBottom: '0.5rem'}}>
-            <input type="checkbox" id="sysRole" checked={isSystemRole} onChange={e => setIsSystemRole(e.target.checked)} />
-            <label htmlFor="sysRole" style={{marginBottom: 0}}>Is System Role?</label>
-          </div>
-          <button type="submit" disabled={loading} className={styles.submitBtn}>
-            {loading ? 'Saving...' : 'Add Role'}
-          </button>
-        </form>
+      <div
+        style={{
+          display: 'flex',
+          gap: '10px',
+          marginBottom: '18px',
+          borderBottom: '1px solid #e2e8f0',
+          paddingBottom: '12px',
+          flexWrap: 'wrap',
+        }}
+      >
+        <button
+          type="button"
+          onClick={() => setActiveTab('roles')}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '8px',
+            padding: '10px 18px',
+            borderRadius: '10px',
+            border: activeTab === 'roles' ? '1px solid #4f46e5' : '1px solid #cbd5e1',
+            background: activeTab === 'roles' ? '#4f46e5' : '#ffffff',
+            color: activeTab === 'roles' ? '#ffffff' : '#334155',
+            fontWeight: 600,
+            fontSize: '0.9rem',
+            cursor: 'pointer',
+          }}
+        >
+          <Shield size={16} />
+          <span>Base System Roles</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('packs')}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '8px',
+            padding: '10px 18px',
+            borderRadius: '10px',
+            border: activeTab === 'packs' ? '1px solid #4f46e5' : '1px solid #cbd5e1',
+            background: activeTab === 'packs' ? '#4f46e5' : '#ffffff',
+            color: activeTab === 'packs' ? '#ffffff' : '#334155',
+            fontWeight: 600,
+            fontSize: '0.9rem',
+            cursor: 'pointer',
+          }}
+        >
+          <Package size={16} />
+          <span>Addon Packs (Permission Sets)</span>
+        </button>
       </div>
 
-      <div className={styles.tableCard}>
-        <h3>Existing Roles</h3>
-        <table className={styles.dataTable}>
-          <thead>
-            <tr>
-              <th>ID</th>
-              <th>Role Name</th>
-              <th>Description</th>
-              <th>System Role</th>
-            </tr>
-          </thead>
-          <tbody>
-            {roles.map(r => (
-              <tr key={r.id}>
-                <td>{r.id}</td>
-                <td style={{fontWeight: 'bold', color: 'var(--primary-color)'}}>{r.name}</td>
-                <td>{r.description}</td>
-                <td>{r.isSystemRole ? '✅' : '❌'}</td>
-              </tr>
-            ))}
-            {roles.length === 0 && <tr><td colSpan="4">No roles found</td></tr>}
-          </tbody>
-        </table>
-      </div>
+      {activeTab === 'roles' ? <AddRoleForm /> : <AddonPacksManager />}
     </div>
   );
 };
 
 export default RoleManagementPage;
-
-

@@ -8,7 +8,7 @@ const SIGNING_KEY = process.env.REACT_APP_RAJA_SIGNING_KEY || 'default_secure_si
 // --- API CONFIGURATION ---
 const API_BASE_URL = process.env.REACT_APP_API_URL || '';
 const api = axios.create({
-    baseURL: API_BASE_URL, 
+    baseURL: API_BASE_URL,
 });
 
 // Production-ready Encryption Utilities
@@ -30,18 +30,18 @@ const sign = (payload) => {
 
 const descramble = (val) => {
     if (!val || typeof val !== 'string') return val;
-    
+
     try {
         const iv = CryptoJS.enc.Hex.parse(val.substring(0, 32));
         const ciphertext = val.substring(32);
         const key = CryptoJS.enc.Utf8.parse(ENCRYPTION_KEY);
-        
+
         const decrypted = CryptoJS.AES.decrypt(ciphertext, key, {
             iv: iv,
             mode: CryptoJS.mode.CBC,
             padding: CryptoJS.pad.Pkcs7
         });
-        
+
         const decryptedStr = decrypted.toString(CryptoJS.enc.Utf8);
         if (!decryptedStr) return val;
 
@@ -93,6 +93,15 @@ export const refreshUserToken = async () => {
             if (data.refreshToken) {
                 localStorage.setItem('refreshToken', data.refreshToken);
             }
+            if (Array.isArray(data.permissions)) {
+                localStorage.setItem('permissions', JSON.stringify(data.permissions));
+            }
+            if (data.branchId !== undefined && data.branchId !== null) {
+                localStorage.setItem('branchId', String(data.branchId));
+            }
+            if (data.departmentId !== undefined && data.departmentId !== null) {
+                localStorage.setItem('departmentId', String(data.departmentId));
+            }
             console.log('[AUTH] Token successfully refreshed and rotated.');
             return data.token;
         }
@@ -120,7 +129,7 @@ api.interceptors.request.use(
         }
 
         const token = localStorage.getItem('token') || localStorage.getItem('_raja_t');
-        
+
         const payload = JSON.stringify({
             t: token || '',
             m: config.method?.toUpperCase() || 'GET',
@@ -168,7 +177,7 @@ api.interceptors.response.use(
         console.error('[GATEWAY] Request Failed:', originalRequest?.url, error.message);
 
         const isAuthEndpoint = originalRequest?.url && (
-            originalRequest.url.includes('/users/login') || 
+            originalRequest.url.includes('/users/login') ||
             originalRequest.url.includes('/users/refresh') ||
             originalRequest.url.includes('/users/logout') ||
             originalRequest.url.includes('/users/check-status') ||
@@ -183,11 +192,11 @@ api.interceptors.response.use(
                 return new Promise((resolve, reject) => {
                     failedQueue.push({ resolve, reject });
                 })
-                .then(token => {
-                    originalRequest.headers['Authorization'] = 'Bearer ' + token;
-                    return api(originalRequest);
-                })
-                .catch(err => Promise.reject(err));
+                    .then(token => {
+                        originalRequest.headers['Authorization'] = 'Bearer ' + token;
+                        return api(originalRequest);
+                    })
+                    .catch(err => Promise.reject(err));
             }
 
             isRefreshing = true;
@@ -242,7 +251,7 @@ export const logoutUser = async (redirect = false, reason = '') => {
             await axios.post('/users/logout', {
                 refreshToken: refreshToken || ''
             }, {
-                headers: { 
+                headers: {
                     'Authorization': `Bearer ${token}`,
                     'Content-Type': 'application/json'
                 }
@@ -259,6 +268,8 @@ export const logoutUser = async (redirect = false, reason = '') => {
         localStorage.removeItem('username');
         localStorage.removeItem('userId');
         localStorage.removeItem('permissions');
+        localStorage.removeItem('branchId');
+        localStorage.removeItem('departmentId');
 
         if (redirect) {
             window.location.href = reason ? `/?reason=${reason}` : '/';

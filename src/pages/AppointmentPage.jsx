@@ -5,19 +5,21 @@ import api from "../api/api";
 import styles from "./AppointmentPage.module.css";
 import PaymentModal from "../component/PaymentModal";
 import AppointmentTable from "../component/appointments/AppointmentTable";
-import { 
-  Calendar, 
-  CalendarPlus, 
-  ListFilter, 
-  Search, 
-  Clock, 
-  XCircle, 
-  Building2, 
-  Stethoscope, 
-  User, 
-  AlertTriangle, 
-  CheckCircle2, 
-  ShieldAlert, 
+import { showToast } from "../components/ToastPopup";
+import { hasAnyPermission } from "../utils/permissionUtils";
+import {
+  Calendar,
+  CalendarPlus,
+  ListFilter,
+  Search,
+  Clock,
+  XCircle,
+  Building2,
+  Stethoscope,
+  User,
+  AlertTriangle,
+  CheckCircle2,
+  ShieldAlert,
   RefreshCw,
   Edit3,
   ArrowLeft
@@ -31,16 +33,22 @@ const DEFAULT_OPERATIONS = [
   "Cancel Appointment"
 ];
 
-const AppointmentManagement = ({ 
-  allowedOperations = DEFAULT_OPERATIONS, 
-  doctorId, 
-  operationMode, 
+const AppointmentManagement = ({
+  allowedOperations = DEFAULT_OPERATIONS,
+  doctorId,
+  operationMode,
   initialOperation,
-  user: propUser, 
-  isEmbedded = false 
+  user: propUser,
+  isEmbedded = false
 }) => {
   const [searchParams, setSearchParams] = useSearchParams();
-  const ops = Array.isArray(allowedOperations) && allowedOperations.length > 0 ? allowedOperations : DEFAULT_OPERATIONS;
+  const baseOps = Array.isArray(allowedOperations) && allowedOperations.length > 0 ? allowedOperations : DEFAULT_OPERATIONS;
+  const ops = baseOps.filter((opName) => {
+    if (opName === "Create Appointment") return hasAnyPermission("APPOINTMENT_CREATE", "APPOINTMENT_WRITE", "APPOINTMENT_OWN_WRITE", "APPOINTMENT_MANAGE");
+    if (opName === "Reschedule Appointment") return hasAnyPermission("APPOINTMENT_UPDATE", "APPOINTMENT_WRITE", "APPOINTMENT_OWN_WRITE", "APPOINTMENT_MANAGE");
+    if (opName === "Cancel Appointment") return hasAnyPermission("APPOINTMENT_CANCEL", "APPOINTMENT_DELETE", "APPOINTMENT_MANAGE");
+    return true;
+  });
 
   const [formData, setFormData] = useState({
     patientId: propUser?.role === "patient" ? propUser.id : "",
@@ -105,6 +113,8 @@ const AppointmentManagement = ({
   // Determine active tab
   const getInitialMode = () => {
     const activeOp = operationMode || initialOperation || searchParams.get("op");
+    if (activeOp === "create" || activeOp === "book") return "Create Appointment";
+    if (activeOp === "viewAll" || activeOp === "list") return "View All Appointments";
     if (activeOp === "Update Appointment" || activeOp === "reschedule") return "Reschedule Appointment";
     if (activeOp === "cancel") return "Cancel Appointment";
     if (activeOp && ops.includes(activeOp)) return activeOp;
@@ -127,12 +137,17 @@ const AppointmentManagement = ({
   const showNotification = (msg, type = "info") => {
     setMessage(msg);
     setMessageType(type);
+    if (msg) showToast(msg, type === "error" ? "error" : "success");
   };
 
   useEffect(() => {
     const activeOp = operationMode || initialOperation;
     if (activeOp) {
-      if (activeOp === "Update Appointment" || activeOp === "reschedule") {
+      if (activeOp === "create" || activeOp === "book") {
+        setInternalOperationMode("Create Appointment");
+      } else if (activeOp === "viewAll" || activeOp === "list") {
+        setInternalOperationMode("View All Appointments");
+      } else if (activeOp === "Update Appointment" || activeOp === "reschedule") {
         setInternalOperationMode("Reschedule Appointment");
       } else if (activeOp === "cancel") {
         setInternalOperationMode("Cancel Appointment");
@@ -146,7 +161,40 @@ const AppointmentManagement = ({
     }
   }, [operationMode, initialOperation]);
 
-  // Load branches
+  // Load branches & auto-populate UHID for logged-in PATIENT or ?uhid= query param
+  useEffect(() => {
+    const paramUhid = searchParams.get("uhid");
+    if (paramUhid) {
+      setFormData(prev => ({ ...prev, patientUhidInput: paramUhid }));
+      verifyPatientLookup(paramUhid);
+    } else if ((user?.role || "").toUpperCase() === "PATIENT") {
+      const username = (localStorage.getItem("username") || "").toLowerCase();
+      const userIdStr = localStorage.getItem("userId") || "";
+      api
+        .get("/patients/getAllPatients", { params: { page: 0, size: 100 } })
+        .then((res) => {
+          const list = Array.isArray(res.data?.content)
+            ? res.data.content
+            : Array.isArray(res.data)
+              ? res.data
+              : [];
+          const mine =
+            list.find((p) => p.username && p.username.toLowerCase() === username) ||
+            list.find((p) => userIdStr && String(p.userId) === String(userIdStr)) ||
+            list[0];
+          if (mine) {
+            setVerifiedPatient(mine);
+            setFormData((prev) => ({
+              ...prev,
+              patientId: String(mine.patientId),
+              patientUhidInput: mine.uhid || String(mine.patientId),
+            }));
+          }
+        })
+        .catch(() => { });
+    }
+  }, []);
+
   useEffect(() => {
     const fetchBranches = async () => {
       try {
@@ -411,7 +459,6 @@ const AppointmentManagement = ({
         setAppointments(response.data);
         setTotalPages(1);
       }
-      showNotification("Appointments loaded", "info");
     } catch (error) {
       showNotification("Error loading appointments.", "error");
     } finally {
@@ -438,7 +485,6 @@ const AppointmentManagement = ({
         setRescheduleAppointmentData(res.data);
         setNewAppointmentDate(res.data.appointmentDate || new Date().toISOString().split("T")[0]);
         setNewTimeSlot(res.data.shift || res.data.timeSlot || "MORNING");
-        showNotification(`Loaded Appointment ${res.data.appointmentCode || res.data.appointmentId} for Reschedule`, "success");
       } else {
         setRescheduleAppointmentData(null);
         showNotification(`Appointment not found: ${q}`, "error");
@@ -505,7 +551,6 @@ const AppointmentManagement = ({
       }
       if (res && res.data) {
         setCancelAppointmentData(res.data);
-        showNotification(`Loaded Appointment ${res.data.appointmentCode || res.data.appointmentId}`, "info");
       } else {
         setCancelAppointmentData(null);
         showNotification(`Appointment not found: ${q}`, "error");
@@ -541,26 +586,6 @@ const AppointmentManagement = ({
 
   return (
     <div className={`${styles['appointment-management']} ${isEmbedded ? styles['embedded-view'] : ''}`}>
-      {message && (
-        <div 
-          className={styles['message']}
-          style={{
-            backgroundColor: messageType === "success" ? "#f0fdf4" : messageType === "error" ? "#fef2f2" : "#f1f5f9",
-            borderColor: messageType === "success" ? "#bbf7d0" : messageType === "error" ? "#fecaca" : "#e2e8f0",
-            color: messageType === "success" ? "#166534" : messageType === "error" ? "#991b1b" : "#334155",
-            display: "flex",
-            alignItems: "center",
-            gap: "8px",
-            marginBottom: "20px"
-          }}
-        >
-          {messageType === "success" && <CheckCircle2 size={18} />}
-          {messageType === "error" && <AlertTriangle size={18} />}
-          {messageType === "info" && <RefreshCw size={18} />}
-          <span>{message}</span>
-        </div>
-      )}
-
       {/* HUB VIEW: Appointments Operations Hub Cards when no operation is selected */}
       {!internalOperationMode && (
         <div className={styles.hubWrapper}>
@@ -573,7 +598,7 @@ const AppointmentManagement = ({
 
           <div className={styles.operationCardsGrid}>
             {ops.includes("View All Appointments") && (
-              <div 
+              <div
                 className={styles.opCard}
                 onClick={() => handleSelectOperation("View All Appointments")}
               >
@@ -589,7 +614,7 @@ const AppointmentManagement = ({
             )}
 
             {ops.includes("Create Appointment") && (
-              <div 
+              <div
                 className={styles.opCard}
                 onClick={() => handleSelectOperation("Create Appointment")}
               >
@@ -605,7 +630,7 @@ const AppointmentManagement = ({
             )}
 
             {ops.includes("View Appointment by ID") && (
-              <div 
+              <div
                 className={styles.opCard}
                 onClick={() => handleSelectOperation("View Appointment by ID")}
               >
@@ -621,7 +646,7 @@ const AppointmentManagement = ({
             )}
 
             {ops.includes("Reschedule Appointment") && (
-              <div 
+              <div
                 className={styles.opCard}
                 onClick={() => handleSelectOperation("Reschedule Appointment")}
               >
@@ -637,7 +662,7 @@ const AppointmentManagement = ({
             )}
 
             {ops.includes("Cancel Appointment") && (
-              <div 
+              <div
                 className={styles.opCard}
                 onClick={() => handleSelectOperation("Cancel Appointment")}
               >
@@ -775,11 +800,16 @@ const AppointmentManagement = ({
                   onChange={handleInputChange}
                 >
                   <option value="">Any Available Specialist (Smart Load Balancing)</option>
-                  {doctorsList.map(doc => (
-                    <option key={doc.doctorCode || doc.id} value={doc.doctorCode || doc.doctorName}>
-                      Dr. {doc.doctorName || doc.name} ({doc.specialization || "Physician"})
-                    </option>
-                  ))}
+                  {doctorsList.map(doc => {
+                    const level = doc.designation
+                      ? (doc.designation.toUpperCase() === "SENIOR" ? "Senior" : "Junior")
+                      : (doc.yoe != null ? (Number(doc.yoe) >= 8 ? "Senior" : "Junior") : null);
+                    return (
+                      <option key={doc.doctorCode || doc.id} value={doc.doctorCode || doc.doctorName}>
+                        Dr. {doc.doctorName || doc.name} ({doc.specialization || "Physician"}){level ? ` — ${level}` : ""}{doc.yoe != null ? ` (${doc.yoe} yrs)` : ""}
+                      </option>
+                    );
+                  })}
                 </select>
               </div>
 
@@ -1172,15 +1202,15 @@ const AppointmentManagement = ({
                 prescribedAppointmentCodes={prescribedAppointmentCodes}
               />
               <div className={styles['pagination-controls']}>
-                <button 
-                  disabled={currentPage === 0 || loading} 
+                <button
+                  disabled={currentPage === 0 || loading}
                   onClick={() => fetchAllAppointments(currentPage - 1)}
                 >
                   Previous
                 </button>
                 <span>Page {currentPage + 1} of {Math.max(1, totalPages)}</span>
-                <button 
-                  disabled={currentPage >= totalPages - 1 || loading} 
+                <button
+                  disabled={currentPage >= totalPages - 1 || loading}
                   onClick={() => fetchAllAppointments(currentPage + 1)}
                 >
                   Next

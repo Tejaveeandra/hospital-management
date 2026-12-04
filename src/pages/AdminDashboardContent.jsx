@@ -10,7 +10,7 @@ const AdminDashboardContent = () => {
   const [pendingCheckins, setPendingCheckins] = useState(0);
   const [monthlyRevenue, setMonthlyRevenue] = useState(0);
   const [lowStockCount, setLowStockCount] = useState(0);
-  
+
   const [appointmentsList, setAppointmentsList] = useState([]);
   const [departmentData, setDepartmentData] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -22,7 +22,7 @@ const AdminDashboardContent = () => {
     { name: 'Mar', value: 500 },
     { name: 'Apr', value: 470 },
     { name: 'May', value: 580 },
-    { name: 'Jun', value: monthlyRevenue > 0 ? (monthlyRevenue / 100) : 620 }, 
+    { name: 'Jun', value: monthlyRevenue > 0 ? (monthlyRevenue / 100) : 620 },
     { name: 'Jul', value: monthlyRevenue > 0 ? (monthlyRevenue / 100) + 50 : 520 },
   ];
 
@@ -47,7 +47,7 @@ const AdminDashboardContent = () => {
           if (Array.isArray(apptsRes.data)) {
             const allAppts = apptsRes.data;
             setTodaysAppointments(allAppts.length); // Assuming all are relevant or can be filtered by date
-            
+
             const pending = allAppts.filter(a => a.status === 'PENDING' || a.status === 'SCHEDULED');
             setPendingCheckins(pending.length);
 
@@ -67,7 +67,7 @@ const AdminDashboardContent = () => {
 
         // 3. Fetch Hospital Charges for Revenue
         try {
-          const chargesRes = await api.get('/hospital-charges');
+          const chargesRes = await api.get('/api/hospital-charges/list');
           if (Array.isArray(chargesRes.data)) {
             const total = chargesRes.data.reduce((sum, charge) => sum + (charge.amount || 0), 0);
             setMonthlyRevenue(total);
@@ -111,7 +111,7 @@ const AdminDashboardContent = () => {
               setDepartmentData(mapped);
             }
           }
-        } catch (e) { 
+        } catch (e) {
           console.error("Failed to fetch department doctor mix", e);
           setDepartmentData([{ name: 'General', value: 1, color: '#3b82f6' }]);
         }
@@ -206,7 +206,7 @@ const AdminDashboardContent = () => {
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f3f4f6" />
                 <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: '#9ca3af', fontSize: 12 }} dy={10} />
                 <YAxis axisLine={false} tickLine={false} tick={{ fill: '#9ca3af', fontSize: 12 }} dx={-10} />
-                <Tooltip 
+                <Tooltip
                   contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)' }}
                 />
                 <Line type="monotone" dataKey="value" stroke="#3b82f6" strokeWidth={3} dot={false} activeDot={{ r: 6 }} />
@@ -239,7 +239,7 @@ const AdminDashboardContent = () => {
                 <Tooltip formatter={(value) => [`${value} Doctors`, 'Department Total']} />
               </PieChart>
             </ResponsiveContainer>
-            
+
             <div className={styles.legend}>
               {departmentData.map((dept, index) => (
                 <div key={index} className={styles.legendItem}>
@@ -284,8 +284,8 @@ const AdminDashboardContent = () => {
                       </span>
                     </td>
                     <td>
-                      {appt.paid ? 
-                        <CheckCircle2 size={18} color="#10b981" /> : 
+                      {appt.paid ?
+                        <CheckCircle2 size={18} color="#10b981" /> :
                         <Clock size={18} color="#f59e0b" />
                       }
                     </td>

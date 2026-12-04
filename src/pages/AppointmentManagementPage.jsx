@@ -1,10 +1,13 @@
-﻿import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import * as generatedApi from '../api/generatedApi';
 import * as facilityApi from '../api/facilityApi';
 import styles from './ModulePages.module.css';
 import { useSearchParams } from 'react-router-dom';
+import { hasAnyPermission } from '../utils/permissionUtils';
 
 const AppointmentManagementPage = () => {
+  const canBookAppointment = hasAnyPermission('APPOINTMENT_CREATE', 'APPOINTMENT_WRITE', 'APPOINTMENT_OWN_WRITE', 'APPOINTMENT_MANAGE');
+  const canUpdateAppointment = hasAnyPermission('APPOINTMENT_UPDATE', 'APPOINTMENT_WRITE', 'APPOINTMENT_OWN_WRITE', 'APPOINTMENT_MANAGE');
   const [searchParams] = useSearchParams();
   const op = searchParams.get('op') || 'book';
 
@@ -59,7 +62,13 @@ const AppointmentManagementPage = () => {
       <h2>Appointment Management</h2>
       {msg && <div style={{color: msg.includes('Error') ? 'red' : 'green', margin: '1rem 0', fontWeight: 'bold'}}>{msg}</div>}
 
-      {op === 'book' && (
+      {op === 'book' && !canBookAppointment && (
+        <div className={styles.formCard}>
+          <p style={{ margin: 0, color: '#64748b' }}>You do not have permission to book appointments.</p>
+        </div>
+      )}
+
+      {op === 'book' && canBookAppointment && (
         <div className={styles.formCard}>
           <h3>Book New Appointment</h3>
           <form onSubmit={handleBook} style={{display: 'flex', flexDirection: 'column', gap: '1rem', maxWidth: '400px'}}>
@@ -86,7 +95,13 @@ const AppointmentManagementPage = () => {
         </div>
       )}
 
-      {op === 'reschedule' && (
+      {op === 'reschedule' && !canUpdateAppointment && (
+        <div className={styles.formCard}>
+          <p style={{ margin: 0, color: '#64748b' }}>You do not have permission to reschedule appointments.</p>
+        </div>
+      )}
+
+      {op === 'reschedule' && canUpdateAppointment && (
         <div className={styles.formCard}>
           <h3>Reschedule Appointment</h3>
           <form onSubmit={handleReschedule} style={{display: 'flex', flexDirection: 'column', gap: '1rem', maxWidth: '400px'}}>

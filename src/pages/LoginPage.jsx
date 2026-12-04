@@ -7,9 +7,9 @@ import WarningPopup from './WarningPopup';
 import ForgotPasswordPage from './ForgotPasswordPage';
 
 /* ─── Constants ─────────────────────────────────────── */
-const LOCK_KEY         = 'loginLockUntil';
+const LOCK_KEY = 'loginLockUntil';
 const LOCK_DURATION_MS = 15 * 60 * 1000;
-const TOTAL_LOCK_SECS  = 15 * 60;
+const TOTAL_LOCK_SECS = 15 * 60;
 
 const getRemainingSeconds = () => {
   const lockUntil = parseInt(localStorage.getItem(LOCK_KEY) || '0', 10);
@@ -21,33 +21,33 @@ const getRemainingSeconds = () => {
 const HospitalIcon = () => (
   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
     strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={styles.logoIcon}>
-    <path d="M22 12h-4l-3 9L9 3l-3 9H2"/>
+    <path d="M22 12h-4l-3 9L9 3l-3 9H2" />
   </svg>
 );
 
 /* ─── Login page ────────────────────────────────────── */
 const Login = () => {
-  const [step, setStep]                     = useState(1);
-  const [identifier, setIdentifier]         = useState('');
-  const [password, setPassword]             = useState('');
-  const [loading, setLoading]               = useState(false);
-  const [error, setError]                   = useState('');
+  const [step, setStep] = useState(1);
+  const [identifier, setIdentifier] = useState('');
+  const [password, setPassword] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
   const [identifierError, setIdentifierError] = useState('');
-  const [passwordError, setPasswordError]   = useState('');
+  const [passwordError, setPasswordError] = useState('');
 
   localStorage.removeItem(LOCK_KEY);
   const initialRemaining = 0;
-  const [isLocked, setIsLocked]             = useState(false);
-  const [lockCountdown, setLockCountdown]   = useState(initialRemaining > 0 ? initialRemaining : TOTAL_LOCK_SECS);
+  const [isLocked, setIsLocked] = useState(false);
+  const [lockCountdown, setLockCountdown] = useState(initialRemaining > 0 ? initialRemaining : TOTAL_LOCK_SECS);
 
   const [warningAttempts, setWarningAttempts] = useState(0);
-  const [showWarning, setShowWarning]         = useState(false);
-  const [showForgot, setShowForgot]           = useState(false);
-  const [forgotStep, setForgotStep]           = useState(1);
+  const [showWarning, setShowWarning] = useState(false);
+  const [showForgot, setShowForgot] = useState(false);
+  const [forgotStep, setForgotStep] = useState(1);
   const [activationEmail, setActivationEmail] = useState('');
   const [isRegisteringPatient, setIsRegisteringPatient] = useState(false);
-  const [regSuccess, setRegSuccess]           = useState('');
-  const [regForm, setRegForm]                 = useState({
+  const [regSuccess, setRegSuccess] = useState('');
+  const [regForm, setRegForm] = useState({
     patientName: '',
     username: '',
     email: '',
@@ -176,12 +176,12 @@ const Login = () => {
   const handleNext = async (e) => {
     e.preventDefault();
     if (isLocked) return;
-    
-    if (!identifier.trim()) { 
-      setIdentifierError('Please provide username or email'); 
-      return; 
+
+    if (!identifier.trim()) {
+      setIdentifierError('Please provide username or email');
+      return;
     }
-    
+
     setLoading(true);
     setError('');
     try {
@@ -279,32 +279,32 @@ const Login = () => {
 
   /* ── Show full-screen lockout if account is locked ── */
   if (isLocked) {
-    return <LockoutScreen lockCountdown={lockCountdown} onUnlock={handleUnlock}/>;
+    return <LockoutScreen lockCountdown={lockCountdown} onUnlock={handleUnlock} />;
   }
 
   /* ── Show Forgot Password or Activation screen ── */
   if (showForgot) {
-    return <ForgotPasswordPage 
-      onBack={() => setShowForgot(false)} 
-      initialEmail={activationEmail} 
-      initialStep={forgotStep} 
+    return <ForgotPasswordPage
+      onBack={() => setShowForgot(false)}
+      initialEmail={activationEmail}
+      initialStep={forgotStep}
     />;
   }
 
   /* ── Normal login form (2-step) or Patient Self-Registration ── */
   return (
     <div className={styles.splitLayout}>
-      
+
       {showWarning && (
-        <WarningPopup 
-          attempts={warningAttempts} 
-          onDismiss={() => setShowWarning(false)} 
+        <WarningPopup
+          attempts={warningAttempts}
+          onDismiss={() => setShowWarning(false)}
         />
       )}
 
       {/* LEFT: illustration */}
       <div className={styles.leftPane}
-        style={{ backgroundImage: `url(${process.env.PUBLIC_URL}/login-illustration.png)` }}>
+        style={{ backgroundImage: `url(${import.meta.env.BASE_URL}login-illustration.png)` }}>
         <div className={styles.illustrationOverlay}>
           <div className={styles.brandBadge}>
             <div className={styles.logoWrapper}><HospitalIcon /></div>
@@ -318,7 +318,7 @@ const Login = () => {
 
       {/* RIGHT: login form */}
       <div className={styles.rightPane}
-        style={{ backgroundImage: `url(${process.env.PUBLIC_URL}/login-right-bg.png)` }}>
+        style={{ backgroundImage: `url(${import.meta.env.BASE_URL}login-right-bg.png)` }}>
         <div className={styles.loginFormContainer}>
 
           <div className={styles.welcomeText}>
@@ -512,7 +512,7 @@ const Login = () => {
                     Forgot Password?
                   </button>
                 )}
-                
+
                 {step === 2 && (
                   <button
                     type="button"

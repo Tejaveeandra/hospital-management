@@ -16,7 +16,7 @@ const ToastPopup = () => {
       setToasts((prev) => [...prev, { id, message, type }]);
       setTimeout(() => {
         setToasts((prev) => prev.filter((t) => t.id !== id));
-      }, 4500);
+      }, 4000);
     };
     window.addEventListener('app:toast', handler);
     return () => window.removeEventListener('app:toast', handler);
@@ -24,57 +24,93 @@ const ToastPopup = () => {
 
   if (toasts.length === 0) return null;
 
+  const dismiss = (id) => setToasts((prev) => prev.filter((x) => x.id !== id));
+
   return (
-    <div style={{
-      position: 'fixed',
-      top: '20px',
-      right: '20px',
-      zIndex: 99999,
-      display: 'flex',
-      flexDirection: 'column',
-      gap: '10px',
-      maxWidth: '380px',
-      width: 'calc(100vw - 40px)'
-    }}>
+    <div
+      onClick={() => setToasts([])}
+      style={{
+        position: 'fixed',
+        inset: 0,
+        zIndex: 99999,
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: '12px',
+        padding: '16px',
+        background: 'rgba(15, 23, 42, 0.35)',
+        backdropFilter: 'blur(2px)'
+      }}
+    >
       {toasts.map((t) => {
         const isError = t.type === 'error';
         return (
           <div
             key={t.id}
+            onClick={(e) => e.stopPropagation()}
+            role="alertdialog"
+            aria-live="assertive"
             style={{
-              background: isError ? '#fef2f2' : '#f0fdf4',
-              border: `1px solid ${isError ? '#fca5a5' : '#86efac'}`,
-              borderLeft: `5px solid ${isError ? '#dc2626' : '#16a34a'}`,
-              color: isError ? '#991b1b' : '#166534',
-              padding: '12px 14px',
-              borderRadius: '10px',
-              boxShadow: '0 10px 25px rgba(0,0,0,0.12)',
+              background: '#ffffff',
+              border: `1px solid ${isError ? '#fecaca' : '#bbf7d0'}`,
+              borderTop: `4px solid ${isError ? '#dc2626' : '#16a34a'}`,
+              color: '#0f172a',
+              padding: '22px 24px',
+              borderRadius: '14px',
+              boxShadow: '0 20px 45px rgba(15, 23, 42, 0.22)',
+              maxWidth: '420px',
+              width: '100%',
               display: 'flex',
-              alignItems: 'flex-start',
-              justifyContent: 'space-between',
-              gap: '10px',
-              fontSize: '0.92rem',
-              fontWeight: 500
+              flexDirection: 'column',
+              alignItems: 'center',
+              textAlign: 'center',
+              gap: '12px'
             }}
           >
-            <div style={{ display: 'flex', gap: '8px', alignItems: 'flex-start' }}>
-              <span>{isError ? '❌' : '✅'}</span>
-              <span>{t.message}</span>
+            <div style={{
+              width: '44px',
+              height: '44px',
+              borderRadius: '50%',
+              background: isError ? '#fef2f2' : '#f0fdf4',
+              color: isError ? '#dc2626' : '#16a34a',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              fontSize: '1.35rem'
+            }}>
+              {isError ? '❌' : '✅'}
+            </div>
+            <div style={{
+              fontSize: '1rem',
+              fontWeight: 600,
+              color: isError ? '#991b1b' : '#166534'
+            }}>
+              {isError ? 'Error' : 'Success'}
+            </div>
+            <div style={{
+              fontSize: '0.94rem',
+              color: '#334155',
+              lineHeight: 1.5
+            }}>
+              {t.message}
             </div>
             <button
               type="button"
-              onClick={() => setToasts((prev) => prev.filter((x) => x.id !== t.id))}
+              onClick={() => dismiss(t.id)}
               style={{
-                background: 'transparent',
+                marginTop: '4px',
+                background: isError ? '#dc2626' : '#16a34a',
+                color: '#ffffff',
                 border: 'none',
-                color: 'inherit',
-                cursor: 'pointer',
-                fontSize: '1rem',
-                lineHeight: 1,
-                padding: 0
+                borderRadius: '8px',
+                padding: '8px 24px',
+                fontSize: '0.9rem',
+                fontWeight: 600,
+                cursor: 'pointer'
               }}
             >
-              ×
+              OK
             </button>
           </div>
         );

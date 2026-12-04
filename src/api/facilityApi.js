@@ -54,4 +54,8 @@ export const getBedStatuses = () => api.get('/api/bed-statuses');
 // --- INTEGRATED METADATA ---
 export const getBranches = () => api.get('/api/branches');
 export const getDepartments = () => api.get('/api/departments');
-export const getPatients = () => api.get('/patients/getAllPatients');
+export const getPatients = () =>
+  api.get('/patients/getAllPatients', { params: { page: 0, size: 100 } }).then((res) => ({
+    ...res,
+    data: Array.isArray(res.data) ? res.data : (res.data?.content || []),
+  }));

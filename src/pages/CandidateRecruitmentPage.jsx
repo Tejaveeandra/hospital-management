@@ -3,14 +3,19 @@ import api from '../api/api';
 import InputBox from '../components/Form/InputBox';
 import SelectDropdown from '../components/Form/SelectDropdown';
 import { Briefcase, Plus, CheckCircle, ShieldAlert, Users, Award, Calendar, Phone, Mail, MapPin } from 'lucide-react';
+import { showToast } from '../components/ToastPopup';
+import { hasAnyPermission } from '../utils/permissionUtils';
 import styles from './ModulePages.module.css';
 
 const CandidateRecruitmentPage = () => {
+  const canManageRecruitment = hasAnyPermission('STAFF_CREATE', 'STAFF_WRITE', 'HR_MANAGE');
   const [candidates, setCandidates] = useState([]);
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
-  const [message, setMessage] = useState(null);
+  const setMessage = (msg) => {
+    if (msg?.text) showToast(msg.text, msg.type === 'error' ? 'error' : 'success');
+  };
   const [showModal, setShowModal] = useState(false);
 
   const [formData, setFormData] = useState({
@@ -138,17 +143,12 @@ const CandidateRecruitmentPage = () => {
               <h2 className={styles.title}><Briefcase size={26} color="#0284c7" /> Walk-in Interview & Candidate Portal</h2>
               <p className={styles.subtitle}>Collect details of persons visiting for job interviews prior to staff onboarding (public.candidates).</p>
             </div>
-            <button className="btn-primary" onClick={() => setShowModal(true)}>
-              <Plus size={18} /> Register Walk-in Candidate
-            </button>
+            {canManageRecruitment && (
+              <button className="btn-primary" onClick={() => setShowModal(true)}>
+                <Plus size={18} /> Register Walk-in Candidate
+              </button>
+            )}
           </div>
-
-          {message && (
-            <div className={`${styles.alert} ${message.type === 'success' ? styles.alertSuccess : styles.alertError}`}>
-              {message.type === 'success' ? <CheckCircle size={18} /> : <ShieldAlert size={18} />}
-              <span>{message.text}</span>
-            </div>
-          )}
 
           {/* Quick Metrics Bar */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1rem', marginBottom: '1.5rem' }}>
@@ -209,7 +209,7 @@ const CandidateRecruitmentPage = () => {
                   <th>Experience & Feedback</th>
                   <th>Interview Date</th>
                   <th>Evaluation Status</th>
-                  <th>HR Action</th>
+                  {canManageRecruitment && <th>HR Action</th>}
                 </tr>
               </thead>
               <tbody>
@@ -243,31 +243,33 @@ const CandidateRecruitmentPage = () => {
                         {cand.status}
                       </span>
                     </td>
-                    <td>
-                      {cand.status !== 'HIRED' && (
-                        <button
-                          onClick={() => handleHire(cand)}
-                          style={{
-                            padding: '6px 14px',
-                            backgroundColor: '#0284c7',
-                            color: '#fff',
-                            border: 'none',
-                            borderRadius: '6px',
-                            cursor: 'pointer',
-                            fontWeight: 500,
-                            fontSize: '0.8rem',
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '4px'
-                          }}
-                        >
-                          <Award size={14} /> Hire to Staff
-                        </button>
-                      )}
-                      {cand.status === 'HIRED' && (
-                        <span style={{ color: '#15803d', fontWeight: 600, fontSize: '0.85rem' }}>✓ Staff Member</span>
-                      )}
-                    </td>
+                    {canManageRecruitment && (
+                      <td>
+                        {cand.status !== 'HIRED' && (
+                          <button
+                            onClick={() => handleHire(cand)}
+                            style={{
+                              padding: '6px 14px',
+                              backgroundColor: '#0284c7',
+                              color: '#fff',
+                              border: 'none',
+                              borderRadius: '6px',
+                              cursor: 'pointer',
+                              fontWeight: 500,
+                              fontSize: '0.8rem',
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: '4px'
+                            }}
+                          >
+                            <Award size={14} /> Hire to Staff
+                          </button>
+                        )}
+                        {cand.status === 'HIRED' && (
+                          <span style={{ color: '#15803d', fontWeight: 600, fontSize: '0.85rem' }}>✓ Staff Member</span>
+                        )}
+                      </td>
+                    )}
                   </tr>
                 ))}
                 {filteredCandidates.length === 0 && (
